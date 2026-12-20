@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-debug:
-    name: Assemble Debug APK
+    name: Verify & Assemble Side B APK
     runs-on: ubuntu-latest
 
     steps:
@@ -25,8 +25,14 @@ jobs:
         with:
           gradle-version: 8.10.2
 
+      - name: Run Unit Tests & Lint
+        run: gradle testDebugUnitTest lintDebug --no-daemon --stacktrace
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Verify Release R8 Build
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
