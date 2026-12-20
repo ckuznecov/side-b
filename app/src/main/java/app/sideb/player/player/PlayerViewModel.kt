@@ -20,6 +20,7 @@ import app.sideb.player.data.Track
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -357,7 +358,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             // Догружаем хвост после стартового батча
             var tailOffset = initialEnd
-            while (tailOffset < mediaItems.size && isActive) {
+            while (tailOffset < mediaItems.size && currentCoroutineContext().isActive) {
                 yield()
                 val nextEnd = minOf(tailOffset + QUEUE_BATCH_SIZE, mediaItems.size)
                 controller.addMediaItems(mediaItems.subList(tailOffset, nextEnd))
@@ -366,7 +367,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             // Догружаем элементы перед startIndex в исходном порядке без прерывания текущего трека
             var headOffset = 0
-            while (headOffset < safeStart && isActive) {
+            while (headOffset < safeStart && currentCoroutineContext().isActive) {
                 yield()
                 val nextEnd = minOf(headOffset + QUEUE_BATCH_SIZE, safeStart)
                 controller.addMediaItems(headOffset, mediaItems.subList(headOffset, nextEnd))
@@ -533,7 +534,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         // Добавляем элементы после текущего трека (сейчас он стоит в индексе 0)
         var afterOffset = 0
-        while (afterOffset < afterItems.size && isActive) {
+        while (afterOffset < afterItems.size && currentCoroutineContext().isActive) {
             if (afterOffset > 0) yield()
             val end = minOf(afterOffset + QUEUE_BATCH_SIZE, afterItems.size)
             controller.addMediaItems(afterItems.subList(afterOffset, end))
@@ -542,7 +543,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         // Добавляем элементы перед текущим треком в их исходном порядке
         var beforeOffset = 0
-        while (beforeOffset < beforeItems.size && isActive) {
+        while (beforeOffset < beforeItems.size && currentCoroutineContext().isActive) {
             if (beforeOffset > 0) yield()
             val end = minOf(beforeOffset + QUEUE_BATCH_SIZE, beforeItems.size)
             controller.addMediaItems(beforeOffset, beforeItems.subList(beforeOffset, end))
