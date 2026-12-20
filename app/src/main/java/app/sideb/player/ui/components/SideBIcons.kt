@@ -1,7 +1,6 @@
 package app.sideb.player.ui.components
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -777,8 +776,7 @@ object SideBIcons {
             }
             path(
                 stroke = SolidColor(Color.White),
-                strokeLineWidth = 1.8f,
-                fillType = PathFillType.NonZero
+                strokeLineWidth = 1.8f
             ) {
                 moveTo(12f, 5.2f)
                 arcTo(1.8f, 1.8f, 0f, true, false, 12f, 8.8f)
