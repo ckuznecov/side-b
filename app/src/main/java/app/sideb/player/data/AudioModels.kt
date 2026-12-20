@@ -28,6 +28,21 @@ data class TrackArtwork(
     val albumId: Long
 )
 
+enum class TrackSortOption(
+    val title: String,
+    val shortLabel: String
+) {
+    DATE_ADDED("По дате добавления", "Сначала новые"),
+    TITLE("По названию (А–Я)", "По названию"),
+    ARTIST("По исполнителю (А–Я)", "По исполнителю");
+
+    companion object {
+        fun fromName(name: String?): TrackSortOption {
+            return entries.firstOrNull { it.name == name } ?: DATE_ADDED
+        }
+    }
+}
+
 fun formatDuration(durationMs: Long): String {
     if (durationMs <= 0L) return "0:00"
     val totalSeconds = durationMs / 1000L
