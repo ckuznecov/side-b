@@ -25,6 +25,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class QueueItem(
+    val index: Int,
+    val trackId: Long,
+    val title: String,
+    val artist: String,
+    val albumId: Long,
+    val trackUri: Uri?,
+    val durationMs: Long
+)
+
 data class PlaybackUiState(
     val isConnected: Boolean = false,
     val currentTrackId: Long? = null,
@@ -41,7 +51,8 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val currentIndex: Int = -1,
-    val queueSize: Int = 0
+    val queueSize: Int = 0,
+    val queue: List<QueueItem> = emptyList()
 ) {
     val hasActiveTrack: Boolean
         get() = currentTrackId != null
@@ -72,7 +83,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            syncStateFromPlayer(player)
+            val shouldRefreshQueue = events.containsAny(
+                Player.EVENT_TIMELINE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_MEDIA_METADATA_CHANGED
+            ) || _uiState.value.queue.size != player.mediaItemCount
+
+            syncStateFromPlayer(player, refreshQueue = shouldRefreshQueue)
         }
     }
 
@@ -95,7 +112,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
                 mediaController = controller
                 controller.addListener(playerListener)
-                syncStateFromPlayer(controller)
+                syncStateFromPlayer(controller, refreshQueue = true)
 
                 val pending = pendingPlayRequest
                 if (pending != null) {
@@ -148,7 +165,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller.setMediaItems(mediaItems, startIndex, 0L)
         controller.prepare()
         controller.play()
-        syncStateFromPlayer(controller)
+        syncStateFromPlayer(controller, refreshQueue = true)
     }
 
     fun togglePlayPause() {
@@ -166,7 +183,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun skipToNext() {
         val controller = mediaController ?: return
         if (controller.hasNextMediaItem()) {
-            controller.seekToNextMediaItem()
+            controller.seekToNext()
             if (!controller.isPlaying) {
                 controller.play()
             }
@@ -199,7 +216,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun syncStateFromPlayer(player: Player) {
+    fun playQueueIndex(index: Int) {
+        val controller = mediaController ?: return
+        if (index !in 0 until controller.mediaItemCount) return
+        if (index == controller.currentMediaItemIndex) {
+            if (!controller.isPlaying) {
+                controller.play()
+            }
+            return
+        }
+        controller.seekToDefaultPosition(index)
+        controller.play()
+        syncStateFromPlayer(controller, refreshQueue = false)
+    }
+
+    fun removeFromQueue(index: Int) {
+        val controller = mediaController ?: return
+        if (index !in 0 until controller.mediaItemCount) return
+        controller.removeMediaItem(index)
+        syncStateFromPlayer(controller, refreshQueue = true)
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val controller = mediaController ?: return
+        val count = controller.mediaItemCount
+        if (fromIndex !in 0 until count || toIndex !in 0 until count || fromIndex == toIndex) return
+        controller.moveMediaItem(fromIndex, toIndex)
+        syncStateFromPlayer(controller, refreshQueue = true)
+    }
+
+    private fun syncStateFromPlayer(player: Player, refreshQueue: Boolean) {
         val item = player.currentMediaItem
         val metadata = item?.mediaMetadata
         val extras = metadata?.extras
@@ -218,6 +264,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val isPlaying = player.isPlaying
+        val queue = if (refreshQueue) extractQueue(player) else _uiState.value.queue
 
         _uiState.value = PlaybackUiState(
             isConnected = true,
@@ -235,10 +282,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             shuffleEnabled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
             currentIndex = player.currentMediaItemIndex,
-            queueSize = player.mediaItemCount
+            queueSize = player.mediaItemCount,
+            queue = queue
         )
 
         updateProgressTicker(isPlaying)
+    }
+
+    private fun extractQueue(player: Player): List<QueueItem> {
+        val count = player.mediaItemCount
+        if (count == 0) return emptyList()
+        return List(count) { index ->
+            val item = player.getMediaItemAt(index)
+            val metadata = item.mediaMetadata
+            val extras = metadata.extras
+            val uriString = extras?.getString(EXTRA_CONTENT_URI)
+            QueueItem(
+                index = index,
+                trackId = item.mediaId.toLongOrNull() ?: index.toLong(),
+                title = metadata.title?.toString().orEmpty().ifEmpty { "Без названия" },
+                artist = metadata.artist?.toString().orEmpty().ifEmpty { "Неизвестный исполнитель" },
+                albumId = extras?.getLong(EXTRA_ALBUM_ID, 0L) ?: 0L,
+                trackUri = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() },
+                durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L) ?: 0L
+            )
+        }
     }
 
     private fun updateProgressTicker(isPlaying: Boolean) {
