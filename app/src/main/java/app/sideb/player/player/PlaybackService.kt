@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -20,16 +21,15 @@ import androidx.media3.session.SessionCommands
 import app.sideb.player.MainActivity
 import app.sideb.player.data.ArtworkDiskCache
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.ListeningExecutorService
-import com.google.common.util.concurrent.MoreExecutors
 import java.io.IOException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
-    private var bitmapExecutor: ListeningExecutorService? = null
+    private var bitmapExecutor: ExecutorService? = null
     private var consecutiveBackgroundErrors = 0
 
     private val sessionCallback = object : MediaSession.Callback {
@@ -133,7 +133,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val executor = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
+        val executor = Executors.newSingleThreadExecutor()
         bitmapExecutor = executor
 
         mediaSession = MediaSession.Builder(this, player)
@@ -172,7 +172,7 @@ class PlaybackService : MediaSessionService() {
 
     private class SideBBitmapLoader(
         private val context: Context,
-        private val executor: ListeningExecutorService
+        private val executor: ExecutorService
     ) : BitmapLoader {
 
         override fun supportsMimeType(mimeType: String): Boolean {
@@ -180,19 +180,50 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
-            return executor.submit<Bitmap> {
-                BitmapFactory.decodeByteArray(data, 0, data.size)
-                    ?: throw IOException("Failed to decode embedded artwork")
+            return CallbackToFutureAdapter.getFuture { completer ->
+                try {
+                    executor.execute {
+                        try {
+                            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)
+                            if (bitmap != null) {
+                                completer.set(bitmap)
+                            } else {
+                                completer.setException(IOException("Failed to decode embedded artwork"))
+                            }
+                        } catch (t: Throwable) {
+                            completer.setException(t)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    completer.setException(t)
+                }
+                "SideBBitmapLoader.decodeBitmap"
             }
         }
 
         override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
-            return executor.submit<Bitmap> {
-                ArtworkDiskCache.loadOrExtractBitmap(
-                    context = context,
-                    trackUri = uri,
-                    highRes = false
-                ) ?: throw IOException("No embedded artwork for $uri")
+            return CallbackToFutureAdapter.getFuture { completer ->
+                try {
+                    executor.execute {
+                        try {
+                            val bitmap = ArtworkDiskCache.loadOrExtractBitmap(
+                                context = context,
+                                trackUri = uri,
+                                highRes = false
+                            )
+                            if (bitmap != null) {
+                                completer.set(bitmap)
+                            } else {
+                                completer.setException(IOException("No embedded artwork for $uri"))
+                            }
+                        } catch (t: Throwable) {
+                            completer.setException(t)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    completer.setException(t)
+                }
+                "SideBBitmapLoader.loadBitmap"
             }
         }
     }
