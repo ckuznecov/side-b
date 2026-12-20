@@ -25,7 +25,8 @@ data class AudioFolder(
 
 data class TrackArtwork(
     val trackUri: Uri,
-    val albumId: Long
+    val albumId: Long,
+    val highRes: Boolean = false
 )
 
 enum class TrackSortOption(
