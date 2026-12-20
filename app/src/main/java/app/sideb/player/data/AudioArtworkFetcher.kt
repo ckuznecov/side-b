@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.util.Size
 import coil.ImageLoader
@@ -14,6 +15,9 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.key.Keyer
 import coil.request.Options
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 
 class TrackArtworkKeyer : Keyer<TrackArtwork> {
     override fun key(data: TrackArtwork, options: Options): String {
@@ -29,13 +33,11 @@ class AudioArtworkFetcher(
 
     override suspend fun fetch(): FetchResult? {
         val context = options.context
-        val targetPx = if (data.highRes) 800 else 320
-
-        val bitmap = if (data.highRes) {
-            loadViaMetadataRetriever(context, targetPx) ?: loadViaMediaStore(context, targetPx)
-        } else {
-            loadViaMediaStore(context, targetPx) ?: loadViaMetadataRetriever(context, targetPx)
-        } ?: return null
+        val bitmap = ArtworkDiskCache.loadOrExtractBitmap(
+            context = context,
+            trackUri = data.trackUri,
+            highRes = data.highRes
+        ) ?: return null
 
         return DrawableResult(
             drawable = BitmapDrawable(context.resources, bitmap),
@@ -44,19 +46,96 @@ class AudioArtworkFetcher(
         )
     }
 
-    private fun loadViaMediaStore(context: Context, targetPx: Int): Bitmap? {
+    class Factory : Fetcher.Factory<TrackArtwork> {
+        override fun create(
+            data: TrackArtwork,
+            options: Options,
+            imageLoader: ImageLoader
+        ): Fetcher = AudioArtworkFetcher(data, options)
+    }
+}
+
+object ArtworkDiskCache {
+
+    private const val CACHE_DIR_NAME = "sideb_artwork_cache"
+    private const val MAX_CACHE_FILES = 400
+
+    fun loadOrExtractBitmap(
+        context: Context,
+        trackUri: Uri,
+        highRes: Boolean
+    ): Bitmap? {
+        val targetPx = if (highRes) 800 else 320
+        val cacheFile = getCacheFile(context, trackUri, highRes)
+
+        if (cacheFile.exists() && cacheFile.length() > 0L) {
+            val cached = runCatching { BitmapFactory.decodeFile(cacheFile.absolutePath) }.getOrNull()
+            if (cached != null) {
+                cacheFile.setLastModified(System.currentTimeMillis())
+                return cached
+            }
+            cacheFile.delete()
+        }
+
+        val extracted = if (highRes) {
+            loadViaMetadataRetriever(context, trackUri, targetPx)
+                ?: loadViaMediaStore(context, trackUri, targetPx)
+        } else {
+            loadViaMediaStore(context, trackUri, targetPx)
+                ?: loadViaMetadataRetriever(context, trackUri, targetPx)
+        } ?: return null
+
+        writeToDiskCache(cacheFile, extracted)
+        trimCacheIfNeeded(cacheFile.parentFile)
+        return extracted
+    }
+
+    private fun getCacheFile(context: Context, trackUri: Uri, highRes: Boolean): File {
+        val dir = File(context.cacheDir, CACHE_DIR_NAME)
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val quality = if (highRes) "hi" else "lo"
+        val hash = sha256("${trackUri}_$quality").take(24)
+        return File(dir, "$hash.jpg")
+    }
+
+    private fun writeToDiskCache(file: File, bitmap: Bitmap) {
+        runCatching {
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            FileOutputStream(tmp).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            }
+            if (!tmp.renameTo(file)) {
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun trimCacheIfNeeded(dir: File?) {
+        if (dir == null || !dir.exists()) return
+        val files = dir.listFiles() ?: return
+        if (files.size <= MAX_CACHE_FILES) return
+        val sorted = files.sortedBy { it.lastModified() }
+        val toRemove = sorted.size - MAX_CACHE_FILES
+        for (i in 0 until toRemove) {
+            sorted[i].delete()
+        }
+    }
+
+    private fun loadViaMediaStore(context: Context, trackUri: Uri, targetPx: Int): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         return try {
-            context.contentResolver.loadThumbnail(data.trackUri, Size(targetPx, targetPx), null)
+            context.contentResolver.loadThumbnail(trackUri, Size(targetPx, targetPx), null)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun loadViaMetadataRetriever(context: Context, targetPx: Int): Bitmap? {
+    private fun loadViaMetadataRetriever(context: Context, trackUri: Uri, targetPx: Int): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, data.trackUri)
+            retriever.setDataSource(context, trackUri)
             val embedded = retriever.embeddedPicture ?: return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(embedded, 0, embedded.size, bounds)
@@ -93,21 +172,16 @@ class AudioArtworkFetcher(
         return inSampleSize
     }
 
-    class Factory : Fetcher.Factory<TrackArtwork> {
-        override fun create(
-            data: TrackArtwork,
-            options: Options,
-            imageLoader: ImageLoader
-        ): Fetcher = AudioArtworkFetcher(data, options)
-    }
-}
-
-fun createSideBImageLoader(context: Context): ImageLoader {
-    return ImageLoader.Builder(context.applicationContext)
-        .components {
-            add(TrackArtworkKeyer(), TrackArtwork::class.java)
-            add(AudioArtworkFetcher.Factory(), TrackArtwork::class.java)
+    private fun sha256(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return buildString(digest.size * 2) {
+            for (byte in digest) {
+                val value = byte.toInt() and 0xFF
+                append(HEX_CHARS[value ushr 4])
+                append(HEX_CHARS[value and 0x0F])
+            }
         }
-        .crossfade(true)
-        .build()
+    }
+
+    private const val HEX_CHARS = "0123456789abcdef"
 }
