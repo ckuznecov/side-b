@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -48,6 +50,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +84,7 @@ import app.sideb.player.ui.library.LibraryViewModel
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
 import app.sideb.player.ui.theme.SideBTheme
+import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
 
@@ -107,6 +114,7 @@ private fun SideBApp(
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val imageLoader = remember(context) { createSideBImageLoader(context) }
+    val errorSnackbarHostState = remember { SnackbarHostState() }
 
     var hasRequestedPermissionOnce by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
@@ -136,6 +144,16 @@ private fun SideBApp(
     LaunchedEffect(playbackState.hasActiveTrack) {
         if (!playbackState.hasActiveTrack) {
             showNowPlaying = false
+        }
+    }
+
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.errorEvents.collectLatest { message ->
+            errorSnackbarHostState.currentSnackbarData?.dismiss()
+            errorSnackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
         }
     }
 
@@ -204,10 +222,28 @@ private fun SideBApp(
                     onSeekTo = playerViewModel::seekTo,
                     onToggleShuffle = playerViewModel::toggleShuffle,
                     onCycleRepeat = playerViewModel::cycleRepeatMode,
+                    onRefreshQueue = playerViewModel::refreshQueue,
                     onPlayQueueIndex = playerViewModel::playQueueIndex,
                     onMoveQueueItem = playerViewModel::moveQueueItem,
                     onRemoveQueueItem = playerViewModel::removeFromQueue,
+                    onRestoreQueueItem = playerViewModel::restoreToQueue,
                     onDismiss = { showNowPlaying = false }
+                )
+            }
+
+            SnackbarHost(
+                hostState = errorSnackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = SideBColors.SurfaceElevated,
+                    contentColor = SideBColors.TextPrimary,
+                    shape = RoundedCornerShape(16.dp)
                 )
             }
         }
