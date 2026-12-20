@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -33,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -46,11 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.sideb.player.R
 import app.sideb.player.data.AudioFolder
-import app.sideb.player.data.pluralizeTracks
+import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,6 +61,8 @@ fun FolderFilterSheet(
     folders: List<AudioFolder>,
     whitelistConfigured: Boolean,
     allowedFolders: Set<String>,
+    showShortTracks: Boolean,
+    onToggleShortTracks: (Boolean) -> Unit,
     onApply: (Set<String>) -> Unit,
     onResetToAll: () -> Unit,
     onDismiss: () -> Unit
@@ -107,13 +111,18 @@ fun FolderFilterSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Папки библиотеки",
+                        text = stringResource(R.string.folder_sheet_title),
                         style = MaterialTheme.typography.headlineSmall,
                         color = SideBColors.TextPrimary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
+                    val tracksLabel = pluralStringResource(
+                        R.plurals.tracks_count,
+                        selectedTracksCount,
+                        selectedTracksCount
+                    )
                     Text(
-                        text = "Выбрано: ${selectedPaths.size} из ${folders.size} · ${pluralizeTracks(selectedTracksCount)}",
+                        text = "Выбрано: ${selectedPaths.size} из ${folders.size} · $tracksLabel",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SideBColors.TextSecondary,
                         maxLines = 1,
@@ -134,7 +143,11 @@ fun FolderFilterSheet(
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
-                            text = if (allSelected) "Снять всё" else "Выбрать всё",
+                            text = if (allSelected) {
+                                stringResource(R.string.action_clear_all)
+                            } else {
+                                stringResource(R.string.action_select_all)
+                            },
                             color = SideBColors.Accent,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
@@ -143,7 +156,50 @@ fun FolderFilterSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Переключатель порога длительности (< 30 с)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SideBColors.Background)
+                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleShortTracks(!showShortTracks)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.short_tracks_toggle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SideBColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Switch(
+                    checked = showShortTracks,
+                    onCheckedChange = { enabled ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleShortTracks(enabled)
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = SideBColors.OnAccent,
+                        checkedTrackColor = SideBColors.Accent,
+                        uncheckedThumbColor = SideBColors.TextSecondary,
+                        uncheckedTrackColor = SideBColors.SurfaceElevated,
+                        uncheckedBorderColor = SideBColors.Outline
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = SideBColors.Outline)
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -164,7 +220,7 @@ fun FolderFilterSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 380.dp),
+                        .heightIn(max = 340.dp),
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -205,7 +261,7 @@ fun FolderFilterSheet(
                     border = BorderStroke(1.dp, SideBColors.Outline)
                 ) {
                     Text(
-                        text = "Все папки",
+                        text = stringResource(R.string.action_all_folders),
                         color = SideBColors.TextPrimary,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -230,7 +286,7 @@ fun FolderFilterSheet(
                     )
                 ) {
                     Text(
-                        text = "Сохранить",
+                        text = stringResource(R.string.action_save),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -248,6 +304,11 @@ private fun FolderSelectableRow(
 ) {
     val borderColor = if (checked) SideBColors.Accent.copy(alpha = 0.45f) else SideBColors.Outline
     val containerColor = if (checked) SideBColors.SurfaceElevated else SideBColors.Background
+    val countLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        folder.trackCount,
+        folder.trackCount
+    )
 
     Row(
         modifier = Modifier
@@ -268,7 +329,7 @@ private fun FolderSelectableRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (checked) Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
+                imageVector = if (checked) SideBIcons.FolderOpen else SideBIcons.Folder,
                 contentDescription = null,
                 tint = if (checked) SideBColors.Accent else SideBColors.TextMuted,
                 modifier = Modifier.size(20.dp)
@@ -299,7 +360,7 @@ private fun FolderSelectableRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Text(
-                    text = " · ${pluralizeTracks(folder.trackCount)}",
+                    text = " · $countLabel",
                     style = MaterialTheme.typography.bodyMedium,
                     color = SideBColors.TextMuted,
                     maxLines = 1,
