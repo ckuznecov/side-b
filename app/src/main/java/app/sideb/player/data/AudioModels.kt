@@ -56,3 +56,39 @@ fun formatDuration(durationMs: Long): String {
         String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
     }
 }
+
+fun formatFileSize(sizeBytes: Long): String {
+    if (sizeBytes <= 0L) return "Неизвестно"
+    val kb = sizeBytes / 1024.0
+    val mb = kb / 1024.0
+    return when {
+        mb >= 100.0 -> String.format(Locale.ROOT, "%.0f МБ", mb)
+        mb >= 1.0 -> String.format(Locale.ROOT, "%.1f МБ", mb)
+        kb >= 1.0 -> String.format(Locale.ROOT, "%.0f КБ", kb)
+        else -> "$sizeBytes Б"
+    }
+}
+
+fun pluralizeTracks(count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    val word = when {
+        mod100 in 11..14 -> "треков"
+        mod10 == 1 -> "трек"
+        mod10 in 2..4 -> "трека"
+        else -> "треков"
+    }
+    return "$count $word"
+}
+
+fun pluralizeFolders(count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    val word = when {
+        mod100 in 11..14 -> "папок"
+        mod10 == 1 -> "папка"
+        mod10 in 2..4 -> "папки"
+        else -> "папок"
+    }
+    return "$count $word"
+}
