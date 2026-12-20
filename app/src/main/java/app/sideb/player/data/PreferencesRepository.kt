@@ -19,6 +19,7 @@ data class LibraryPreferences(
     val whitelistConfigured: Boolean = false,
     val allowedFolders: Set<String> = emptySet(),
     val favoriteTrackIds: Set<Long> = emptySet(),
+    val hiddenTrackIds: Set<Long> = emptySet(),
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
 )
 
@@ -30,6 +31,7 @@ class PreferencesRepository(context: Context) {
         val WHITELIST_CONFIGURED = booleanPreferencesKey("whitelist_configured")
         val ALLOWED_FOLDERS = stringSetPreferencesKey("allowed_folders")
         val FAVORITE_TRACK_IDS = stringSetPreferencesKey("favorite_track_ids")
+        val HIDDEN_TRACK_IDS = stringSetPreferencesKey("hidden_track_ids")
         val SORT_OPTION = stringPreferencesKey("sort_option")
     }
 
@@ -39,10 +41,16 @@ class PreferencesRepository(context: Context) {
             .mapNotNull { it.toLongOrNull() }
             .toSet()
 
+        val hiddenIds = prefs[Keys.HIDDEN_TRACK_IDS]
+            .orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toSet()
+
         LibraryPreferences(
             whitelistConfigured = prefs[Keys.WHITELIST_CONFIGURED] ?: false,
             allowedFolders = prefs[Keys.ALLOWED_FOLDERS].orEmpty(),
             favoriteTrackIds = favoriteIds,
+            hiddenTrackIds = hiddenIds,
             sortOption = TrackSortOption.fromName(prefs[Keys.SORT_OPTION])
         )
     }
@@ -69,6 +77,22 @@ class PreferencesRepository(context: Context) {
                 current.remove(key)
             }
             prefs[Keys.FAVORITE_TRACK_IDS] = current
+        }
+    }
+
+    suspend fun hideTrack(trackId: Long) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.HIDDEN_TRACK_IDS].orEmpty().toMutableSet()
+            current.add(trackId.toString())
+            prefs[Keys.HIDDEN_TRACK_IDS] = current
+        }
+    }
+
+    suspend fun unhideTrack(trackId: Long) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.HIDDEN_TRACK_IDS].orEmpty().toMutableSet()
+            current.remove(trackId.toString())
+            prefs[Keys.HIDDEN_TRACK_IDS] = current
         }
     }
 
