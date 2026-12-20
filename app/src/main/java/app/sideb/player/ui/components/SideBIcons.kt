@@ -813,4 +813,41 @@ object SideBIcons {
             }
         }.build()
     }
+
+    val Add: ImageVector by lazy {
+        ImageVector.Builder("SideB.Add", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(12f, 5f)
+                verticalLineTo(19f)
+                moveTo(5f, 12f)
+                horizontalLineTo(19f)
+            }
+        }.build()
+    }
+
+    val Edit: ImageVector by lazy {
+        ImageVector.Builder("SideB.Edit", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 20f)
+                lineTo(8.2f, 19f)
+                lineTo(18.8f, 8.4f)
+                curveTo(19.5f, 7.7f, 19.5f, 6.5f, 18.8f, 5.8f)
+                lineTo(18.2f, 5.2f)
+                curveTo(17.5f, 4.5f, 16.3f, 4.5f, 15.6f, 5.2f)
+                lineTo(5f, 15.8f)
+                close()
+                moveTo(13.8f, 7f)
+                lineTo(17f, 10.2f)
+            }
+        }.build()
+    }
 }
