@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -104,6 +105,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private var observerRegistered = false
     private var debounceScanJob: Job? = null
+    private var lastScanFinishedElapsedMs = 0L
 
     private val mediaStoreObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -238,6 +240,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun onResumeRescanIfNeeded() {
         val current = _scanState.value
         if (!current.hasAudioPermission || !current.hasScannedOnce || current.isScanning) return
+        if (SystemClock.elapsedRealtime() - lastScanFinishedElapsedMs < RESUME_RESCAN_COOLDOWN_MS) return
         rescanLibrary(showPullIndicator = false)
     }
 
@@ -254,19 +257,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             try {
-                val showShort = preferences.readPlaybackSnapshot().let {
-                    var result = false
-                    viewModelScope.launch { }.cancel()
-                    result
-                }
-                @Suppress("UNUSED_VARIABLE")
-                val unused = showShort
-                val minDuration = if (uiState.value.showShortTracks) {
+                val showShort = preferences.readShowShortTracks()
+                val minDuration = if (showShort) {
                     MediaStoreScanner.SHORT_TRACKS_MIN_DURATION_MS
                 } else {
                     MediaStoreScanner.DEFAULT_MIN_DURATION_MS
                 }
                 val scanned = scanner.scanAudio(minDurationMs = minDuration)
+                lastScanFinishedElapsedMs = SystemClock.elapsedRealtime()
                 _scanState.update {
                     it.copy(
                         allTracks = scanned,
@@ -401,6 +399,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 _scanState.update { it.copy(isScanning = true, scanErrorMessage = null) }
                 try {
                     val scanned = scanner.scanAudio(minDurationMs = minDuration)
+                    lastScanFinishedElapsedMs = SystemClock.elapsedRealtime()
                     _scanState.update {
                         it.copy(
                             allTracks = scanned,
@@ -487,5 +486,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 }.thenByDescending { it.trackCount }
                     .thenBy { it.path.lowercase() }
             )
+    }
+
+    companion object {
+        private const val RESUME_RESCAN_COOLDOWN_MS = 3_000L
     }
 }
