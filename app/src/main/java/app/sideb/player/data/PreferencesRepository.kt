@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +18,8 @@ private val Context.sideBDataStore: DataStore<Preferences> by preferencesDataSto
 data class LibraryPreferences(
     val whitelistConfigured: Boolean = false,
     val allowedFolders: Set<String> = emptySet(),
-    val favoriteTrackIds: Set<Long> = emptySet()
+    val favoriteTrackIds: Set<Long> = emptySet(),
+    val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
 )
 
 class PreferencesRepository(context: Context) {
@@ -28,6 +30,7 @@ class PreferencesRepository(context: Context) {
         val WHITELIST_CONFIGURED = booleanPreferencesKey("whitelist_configured")
         val ALLOWED_FOLDERS = stringSetPreferencesKey("allowed_folders")
         val FAVORITE_TRACK_IDS = stringSetPreferencesKey("favorite_track_ids")
+        val SORT_OPTION = stringPreferencesKey("sort_option")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
@@ -39,7 +42,8 @@ class PreferencesRepository(context: Context) {
         LibraryPreferences(
             whitelistConfigured = prefs[Keys.WHITELIST_CONFIGURED] ?: false,
             allowedFolders = prefs[Keys.ALLOWED_FOLDERS].orEmpty(),
-            favoriteTrackIds = favoriteIds
+            favoriteTrackIds = favoriteIds,
+            sortOption = TrackSortOption.fromName(prefs[Keys.SORT_OPTION])
         )
     }
 
@@ -65,6 +69,12 @@ class PreferencesRepository(context: Context) {
                 current.remove(key)
             }
             prefs[Keys.FAVORITE_TRACK_IDS] = current
+        }
+    }
+
+    suspend fun saveSortOption(option: TrackSortOption) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SORT_OPTION] = option.name
         }
     }
 }
