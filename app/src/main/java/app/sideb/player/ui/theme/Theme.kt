@@ -19,7 +19,7 @@ object SideBColors {
     val OnAccent = Color(0xFF140F0A)
     val TextPrimary = Color(0xFFF3F4F6)
     val TextSecondary = Color(0xFF949AA6)
-    val TextMuted = Color(0xFF666C78)
+    val TextMuted = Color(0xFF8890A0)
 }
 
 private val SideBDarkColorScheme = darkColorScheme(
