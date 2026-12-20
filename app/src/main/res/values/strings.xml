@@ -1,4 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Side B</string>
+    <string name="app_tagline">Личная офлайн-фонотека</string>
+
+    <string name="onboarding_title">Доступ к музыке и плееру</string>
+    <string name="onboarding_body">Разреши чтение аудиофайлов, чтобы Side B нашёл твои треки. После этого можно оставить только нужные папки вроде Music и Download.</string>
+    <string name="onboarding_notifications_note">Уведомления нужны только для системного плеера в шторке, на экране блокировки и стабильной работы в фоне.</string>
+    <string name="action_continue">Продолжить</string>
+    <string name="action_open_settings">Открыть настройки приложения</string>
+
+    <string name="tab_tracks">Треки</string>
+    <string name="tab_folders">Папки</string>
+    <string name="tab_favorites">Избранное</string>
+    <string name="search_title">Поиск</string>
+    <string name="search_hint">Поиск по медиатеке…</string>
+    <string name="search_subtitle_empty">Название, исполнитель, альбом или папка</string>
+    <string name="search_empty_prompt">Начни вводить название трека или имя исполнителя</string>
+    <string name="search_no_results">По запросу «%1$s» ничего не найдено</string>
+
+    <string name="action_shuffle">Перемешать</string>
+    <string name="action_rescan">Сканировать снова</string>
+    <string name="action_choose_folders">Выбрать папки</string>
+    <string name="action_go_to_tracks">Перейти к трекам</string>
+    <string name="action_undo">Отменить</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_all_folders">Все папки</string>
+    <string name="action_select_all">Выбрать всё</string>
+    <string name="action_clear_all">Снять всё</string>
+
+    <string name="status_scanning">Сканируем медиатеку…</string>
+    <string name="status_updating">Обновление медиатеки…</string>
+    <string name="status_all_folders">все папки</string>
+    <string name="status_whitelist">белый список</string>
+
+    <string name="empty_device_title">Аудиофайлы не найдены</string>
+    <string name="empty_device_subtitle">Скачай треки в папку Music или Download и потяни вниз для обновления.</string>
+    <string name="empty_filtered_title">В выбранных папках пусто</string>
+    <string name="empty_favorites_title">Пока без избранного</string>
+    <string name="empty_favorites_subtitle">Нажимай на сердечко рядом с любимыми треками, чтобы собрать быстрый список здесь.</string>
+
+    <string name="now_playing_label">СЕЙЧАС ИГРАЕТ</string>
+    <string name="queue_title">Очередь</string>
+    <string name="queue_empty">Очередь пуста</string>
+    <string name="track_details_title">Сведения о файле</string>
+    <string name="sort_sheet_title">Сортировка треков</string>
+    <string name="folder_sheet_title">Папки библиотеки</string>
+    <string name="short_tracks_toggle">Показывать короткие треки (&lt; 30 с)</string>
+
+    <plurals name="tracks_count">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d треков</item>
+    </plurals>
+
+    <plurals name="folders_count">
+        <item quantity="one">%d папка</item>
+        <item quantity="few">%d папки</item>
+        <item quantity="many">%d папок</item>
+        <item quantity="other">%d папок</item>
+    </plurals>
 </resources>
