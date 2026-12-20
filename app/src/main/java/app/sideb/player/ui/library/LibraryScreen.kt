@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -116,8 +116,8 @@ fun LibraryScreen(
     onApplyFolders: (Set<String>) -> Unit,
     onResetFolders: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
-    onPlayTracks: (List<Track>, Int) -> Unit,
-    onPlayShuffled: (List<Track>) -> Unit,
+    onPlayTracks: (List<Track>, Int, String) -> Unit,
+    onPlayShuffled: (List<Track>, String) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -239,6 +239,7 @@ fun LibraryScreen(
                 }
 
                 uiState.isSearchActive -> {
+                    val searchSourceId = "search:${uiState.searchQuery.trim().lowercase()}"
                     SearchContent(
                         query = uiState.searchQuery,
                         results = uiState.searchResults,
@@ -246,13 +247,14 @@ fun LibraryScreen(
                         playbackState = playbackState,
                         imageLoader = imageLoader,
                         onPlayTrackAt = { index ->
-                            onPlayTracks(uiState.searchResults, index)
+                            onPlayTracks(uiState.searchResults, index, searchSourceId)
                         },
                         onToggleFavorite = onToggleFavorite
                     )
                 }
 
                 uiState.selectedTab == LibraryTab.TRACKS -> {
+                    val tracksSourceId = "tracks:${uiState.sortOption.name}"
                     TracksListContent(
                         tracks = uiState.visibleTracks,
                         sortOption = uiState.sortOption,
@@ -260,15 +262,18 @@ fun LibraryScreen(
                         playbackState = playbackState,
                         imageLoader = imageLoader,
                         showFolderSubtitle = true,
-                        onShuffleAll = { onPlayShuffled(uiState.visibleTracks) },
+                        onShuffleAll = { onPlayShuffled(uiState.visibleTracks, tracksSourceId) },
                         onOpenSort = { showSortSheet = true },
-                        onPlayTrackAt = { index -> onPlayTracks(uiState.visibleTracks, index) },
+                        onPlayTrackAt = { index ->
+                            onPlayTracks(uiState.visibleTracks, index, tracksSourceId)
+                        },
                         onToggleFavorite = onToggleFavorite
                     )
                 }
 
                 uiState.selectedTab == LibraryTab.FOLDERS -> {
                     if (uiState.openedFolderPath != null) {
+                        val folderSourceId = "folder:${uiState.openedFolderPath}:${uiState.sortOption.name}"
                         TracksListContent(
                             tracks = uiState.openedFolderTracks,
                             sortOption = uiState.sortOption,
@@ -276,10 +281,12 @@ fun LibraryScreen(
                             playbackState = playbackState,
                             imageLoader = imageLoader,
                             showFolderSubtitle = false,
-                            onShuffleAll = { onPlayShuffled(uiState.openedFolderTracks) },
+                            onShuffleAll = {
+                                onPlayShuffled(uiState.openedFolderTracks, folderSourceId)
+                            },
                             onOpenSort = { showSortSheet = true },
                             onPlayTrackAt = { index ->
-                                onPlayTracks(uiState.openedFolderTracks, index)
+                                onPlayTracks(uiState.openedFolderTracks, index, folderSourceId)
                             },
                             onToggleFavorite = onToggleFavorite
                         )
@@ -308,6 +315,7 @@ fun LibraryScreen(
                             onAction = { onSelectTab(LibraryTab.TRACKS) }
                         )
                     } else {
+                        val favoritesSourceId = "favorites:${uiState.sortOption.name}"
                         TracksListContent(
                             tracks = uiState.favoriteTracks,
                             sortOption = uiState.sortOption,
@@ -315,10 +323,12 @@ fun LibraryScreen(
                             playbackState = playbackState,
                             imageLoader = imageLoader,
                             showFolderSubtitle = true,
-                            onShuffleAll = { onPlayShuffled(uiState.favoriteTracks) },
+                            onShuffleAll = {
+                                onPlayShuffled(uiState.favoriteTracks, favoritesSourceId)
+                            },
                             onOpenSort = { showSortSheet = true },
                             onPlayTrackAt = { index ->
-                                onPlayTracks(uiState.favoriteTracks, index)
+                                onPlayTracks(uiState.favoriteTracks, index, favoritesSourceId)
                             },
                             onToggleFavorite = onToggleFavorite
                         )
@@ -942,105 +952,114 @@ private fun BottomSearchBar(
         keyboardController?.show()
     }
 
-    Surface(
-        color = SideBColors.SurfaceCard,
-        tonalElevation = 0.dp,
+    // Внешний отступ под IME (без наложения на navigationBars) убирает серую плиту под клавиатурой,
+    // а Scaffold сжимает LazyColumn ровно до верхней границы панели поиска.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                SideBColors.Outline,
-                RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-            )
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .background(SideBColors.Background)
+            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
     ) {
-        Row(
+        Surface(
+            color = SideBColors.SurfaceCard,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .border(
+                    1.dp,
+                    SideBColors.Outline,
+                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                )
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
         ) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.Background)
-                    .border(1.dp, SideBColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = SideBColors.Accent,
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SideBColors.Background)
+                        .border(1.dp, SideBColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = SideBColors.Accent,
+                        modifier = Modifier.size(20.dp)
+                    )
 
-                Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
 
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = "Поиск по медиатеке…",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SideBColors.TextMuted,
-                            maxLines = 1
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Поиск по медиатеке…",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SideBColors.TextMuted,
+                                maxLines = 1
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleMedium.copy(
+                                color = SideBColors.TextPrimary
+                            ),
+                            cursorBrush = SolidColor(SideBColors.Accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { keyboardController?.hide() }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
                         )
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.titleMedium.copy(
-                            color = SideBColors.TextPrimary
-                        ),
-                        cursorBrush = SolidColor(SideBColors.Accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = { keyboardController?.hide() }
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
+
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Очистить",
+                                tint = SideBColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SideBColors.SurfaceElevated)
+                        .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+                        .clickable {
+                            keyboardController?.hide()
+                            onClose()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Закрыть поиск",
+                        tint = SideBColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-
-                if (query.isNotEmpty()) {
-                    IconButton(
-                        onClick = { onQueryChange("") },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Очистить",
-                            tint = SideBColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.SurfaceElevated)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                    .clickable {
-                        keyboardController?.hide()
-                        onClose()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Закрыть поиск",
-                    tint = SideBColors.TextPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
     }
