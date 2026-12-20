@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +56,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +65,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +90,7 @@ import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
 import app.sideb.player.ui.theme.SideBTheme
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -114,10 +120,12 @@ private fun SideBApp(
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val imageLoader = remember(context) { createSideBImageLoader(context) }
-    val errorSnackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    var hasRequestedPermissionOnce by remember { mutableStateOf(false) }
-    var showNowPlaying by remember { mutableStateOf(false) }
+    var hasRequestedPermissionOnce by rememberSaveable { mutableStateOf(false) }
+    var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+    var skipNextExitAnimation by remember { mutableStateOf(false) }
 
     val permissionsToRequest = remember {
         buildList {
@@ -143,14 +151,15 @@ private fun SideBApp(
 
     LaunchedEffect(playbackState.hasActiveTrack) {
         if (!playbackState.hasActiveTrack) {
+            skipNextExitAnimation = false
             showNowPlaying = false
         }
     }
 
     LaunchedEffect(playerViewModel) {
         playerViewModel.errorEvents.collectLatest { message ->
-            errorSnackbarHostState.currentSnackbarData?.dismiss()
-            errorSnackbarHostState.showSnackbar(
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
                 message = message,
                 duration = SnackbarDuration.Short
             )
@@ -170,6 +179,7 @@ private fun SideBApp(
     if (!uiState.hasAudioPermission) {
         PermissionOnboardingScreen(
             showSettingsShortcut = hasRequestedPermissionOnce,
+            showNotificationNote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
             onOpenSettings = { openAppSettings(context) }
         )
@@ -182,6 +192,7 @@ private fun SideBApp(
                 onRescan = libraryViewModel::rescanLibrary,
                 onSelectTab = libraryViewModel::selectTab,
                 onOpenFolder = libraryViewModel::openFolder,
+                onNavigateToFolder = libraryViewModel::navigateToFolder,
                 onCloseFolder = libraryViewModel::closeFolder,
                 onSetSearchActive = libraryViewModel::setSearchActive,
                 onSearchQueryChange = libraryViewModel::onSearchQueryChange,
@@ -189,12 +200,49 @@ private fun SideBApp(
                 onApplyFolders = libraryViewModel::saveAllowedFolders,
                 onResetFolders = libraryViewModel::resetFolderWhitelist,
                 onToggleFavorite = libraryViewModel::toggleFavorite,
+                onHideTrack = { track ->
+                    libraryViewModel.hideTrack(track.id)
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Скрыт трек «${track.title}»",
+                            actionLabel = "Отменить",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            libraryViewModel.unhideTrack(track.id)
+                        }
+                    }
+                },
                 onPlayTracks = playerViewModel::playTracks,
                 onPlayShuffled = playerViewModel::playShuffled,
+                onPlayNext = { track ->
+                    playerViewModel.playNext(track)
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = "Будет играть следующим: ${track.title}",
+                            duration = SnackbarDuration.Short
+                        )
+                    }
+                },
+                onAddToQueueEnd = { track ->
+                    playerViewModel.addToQueueEnd(track)
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = "Добавлено в конец очереди: ${track.title}",
+                            duration = SnackbarDuration.Short
+                        )
+                    }
+                },
                 onTogglePlayPause = playerViewModel::togglePlayPause,
                 onSkipPrevious = playerViewModel::skipToPrevious,
                 onSkipNext = playerViewModel::skipToNext,
-                onOpenNowPlaying = { showNowPlaying = true }
+                onOpenNowPlaying = {
+                    skipNextExitAnimation = false
+                    showNowPlaying = true
+                }
             )
 
             AnimatedVisibility(
@@ -203,10 +251,14 @@ private fun SideBApp(
                     animationSpec = tween(durationMillis = 280),
                     initialOffsetY = { it }
                 ) + fadeIn(animationSpec = tween(durationMillis = 200)),
-                exit = slideOutVertically(
-                    animationSpec = tween(durationMillis = 240),
-                    targetOffsetY = { it }
-                ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                exit = if (skipNextExitAnimation) {
+                    ExitTransition.None
+                } else {
+                    slideOutVertically(
+                        animationSpec = tween(durationMillis = 240),
+                        targetOffsetY = { it }
+                    ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                }
             ) {
                 val currentTrackId = playbackState.currentTrackId
                 NowPlayingScreen(
@@ -227,12 +279,24 @@ private fun SideBApp(
                     onMoveQueueItem = playerViewModel::moveQueueItem,
                     onRemoveQueueItem = playerViewModel::removeFromQueue,
                     onRestoreQueueItem = playerViewModel::restoreToQueue,
-                    onDismiss = { showNowPlaying = false }
+                    onNavigateToFolder = { folderPath ->
+                        skipNextExitAnimation = false
+                        showNowPlaying = false
+                        libraryViewModel.navigateToFolder(folderPath)
+                    },
+                    onDismiss = {
+                        skipNextExitAnimation = false
+                        showNowPlaying = false
+                    },
+                    onDismissBySwipe = {
+                        skipNextExitAnimation = true
+                        showNowPlaying = false
+                    }
                 )
             }
 
             SnackbarHost(
-                hostState = errorSnackbarHostState,
+                hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -243,6 +307,7 @@ private fun SideBApp(
                     snackbarData = data,
                     containerColor = SideBColors.SurfaceElevated,
                     contentColor = SideBColors.TextPrimary,
+                    actionColor = SideBColors.Accent,
                     shape = RoundedCornerShape(16.dp)
                 )
             }
@@ -253,6 +318,7 @@ private fun SideBApp(
 @Composable
 private fun PermissionOnboardingScreen(
     showSettingsShortcut: Boolean,
+    showNotificationNote: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -316,7 +382,7 @@ private fun PermissionOnboardingScreen(
                         .background(SideBColors.SurfaceCard)
                         .border(1.dp, SideBColors.Outline, RoundedCornerShape(24.dp))
                         .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -333,19 +399,42 @@ private fun PermissionOnboardingScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
                     Text(
-                        text = "Доступ к аудиофайлам",
+                        text = "Доступ к музыке и плееру",
                         style = MaterialTheme.typography.headlineSmall,
                         color = SideBColors.TextPrimary
                     )
 
                     Text(
-                        text = "Разреши чтение музыки на устройстве, чтобы Side B нашёл твои треки. После этого ты сможешь оставить только нужные папки вроде Music и Download.",
+                        text = "Разреши чтение аудиофайлов, чтобы Side B нашёл твои треки. После этого можно оставить только нужные папки вроде Music и Download.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SideBColors.TextSecondary
                     )
+
+                    if (showNotificationNote) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(SideBColors.Background)
+                                .border(1.dp, SideBColors.Outline, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = SideBColors.Accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Уведомления нужны только для системного плеера в шторке, на экране блокировки и стабильной работы в фоне.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SideBColors.TextSecondary
+                            )
+                        }
+                    }
                 }
 
                 Button(
@@ -363,7 +452,7 @@ private fun PermissionOnboardingScreen(
                     )
                 ) {
                     Text(
-                        text = "Разрешить доступ к музыке",
+                        text = "Продолжить",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
