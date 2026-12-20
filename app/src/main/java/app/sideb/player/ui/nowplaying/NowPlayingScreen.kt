@@ -32,23 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,16 +66,19 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import app.sideb.player.R
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.player.RemovedQueueEntry
+import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
@@ -421,7 +407,7 @@ private fun NowPlayingTopBar(
                 .border(1.dp, SideBColors.Outline.copy(alpha = 0.8f), CircleShape)
         ) {
             Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
+                imageVector = SideBIcons.KeyboardArrowDown,
                 contentDescription = "Свернуть плеер",
                 tint = SideBColors.TextPrimary,
                 modifier = Modifier.size(26.dp)
@@ -435,14 +421,14 @@ private fun NowPlayingTopBar(
                 .padding(horizontal = 12.dp)
         ) {
             Text(
-                text = "СЕЙЧАС ИГРАЕТ",
+                text = stringResource(R.string.now_playing_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = SideBColors.TextSecondary,
                 maxLines = 1
             )
             val albumLabel = playbackState.currentAlbum
                 .takeIf { it.isNotBlank() && it != "Без альбома" }
-                ?: "Side B"
+                ?: stringResource(R.string.app_name)
             Text(
                 text = albumLabel,
                 style = MaterialTheme.typography.bodyMedium,
@@ -466,7 +452,7 @@ private fun NowPlayingTopBar(
                     .border(1.dp, SideBColors.Outline.copy(alpha = 0.8f), CircleShape)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.MoreVert,
+                    imageVector = SideBIcons.MoreVert,
                     contentDescription = "Дополнительные действия",
                     tint = SideBColors.TextPrimary,
                     modifier = Modifier.size(22.dp)
@@ -482,14 +468,14 @@ private fun NowPlayingTopBar(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = "Сведения о файле",
+                            text = stringResource(R.string.track_details_title),
                             color = SideBColors.TextPrimary,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Info,
+                            imageVector = SideBIcons.Info,
                             contentDescription = null,
                             tint = SideBColors.TextSecondary,
                             modifier = Modifier.size(20.dp)
@@ -509,7 +495,7 @@ private fun NowPlayingTopBar(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.FolderOpen,
+                                imageVector = SideBIcons.FolderOpen,
                                 contentDescription = null,
                                 tint = SideBColors.TextSecondary,
                                 modifier = Modifier.size(20.dp)
@@ -530,7 +516,7 @@ private fun NowPlayingTopBar(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.Share,
+                                imageVector = SideBIcons.Share,
                                 contentDescription = null,
                                 tint = SideBColors.TextSecondary,
                                 modifier = Modifier.size(20.dp)
@@ -563,7 +549,7 @@ private fun NowPlayingArtworkCard(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Rounded.MusicNote,
+            imageVector = SideBIcons.MusicNote,
             contentDescription = null,
             tint = SideBColors.TextMuted,
             modifier = Modifier.size(64.dp)
@@ -660,7 +646,7 @@ private fun NowPlayingControlsBlock(
                     )
             ) {
                 Icon(
-                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
                     contentDescription = if (isFavorite) "Убрать из избранного" else "В избранное",
                     tint = if (isFavorite) SideBColors.Accent else SideBColors.TextSecondary,
                     modifier = Modifier.size(22.dp)
@@ -712,8 +698,8 @@ private fun NowPlayingControlsBlock(
                 modifier = Modifier.size(48.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = "Перемешать",
+                    imageVector = SideBIcons.Shuffle,
+                    contentDescription = stringResource(R.string.action_shuffle),
                     tint = if (playbackState.shuffleEnabled) {
                         SideBColors.Accent
                     } else {
@@ -732,7 +718,7 @@ private fun NowPlayingControlsBlock(
                 modifier = Modifier.size(56.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
+                    imageVector = SideBIcons.SkipPrevious,
                     contentDescription = "Предыдущий трек",
                     tint = if (playbackState.hasPrevious) {
                         SideBColors.TextPrimary
@@ -756,9 +742,9 @@ private fun NowPlayingControlsBlock(
             ) {
                 Icon(
                     imageVector = if (playbackState.isPlaying) {
-                        Icons.Rounded.Pause
+                        SideBIcons.Pause
                     } else {
-                        Icons.Rounded.PlayArrow
+                        SideBIcons.PlayArrow
                     },
                     contentDescription = if (playbackState.isPlaying) "Пауза" else "Воспроизвести",
                     tint = SideBColors.OnAccent,
@@ -775,7 +761,7 @@ private fun NowPlayingControlsBlock(
                 modifier = Modifier.size(56.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
+                    imageVector = SideBIcons.SkipNext,
                     contentDescription = "Следующий трек",
                     tint = if (playbackState.hasNext) {
                         SideBColors.TextPrimary
@@ -787,9 +773,9 @@ private fun NowPlayingControlsBlock(
             }
 
             val repeatIcon = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) {
-                Icons.Rounded.RepeatOne
+                SideBIcons.RepeatOne
             } else {
-                Icons.Rounded.Repeat
+                SideBIcons.Repeat
             }
             val repeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
 
@@ -815,10 +801,11 @@ private fun NowPlayingControlsBlock(
                 .padding(top = 2.dp, bottom = if (compact) 2.dp else 6.dp),
             horizontalArrangement = Arrangement.Center
         ) {
+            val queueTitle = stringResource(R.string.queue_title)
             val queueLabel = if (playbackState.currentIndex >= 0 && playbackState.queueSize > 0) {
-                "Очередь · ${playbackState.currentIndex + 1} из ${playbackState.queueSize}"
+                "$queueTitle · ${playbackState.currentIndex + 1} из ${playbackState.queueSize}"
             } else {
-                "Очередь"
+                queueTitle
             }
 
             Row(
@@ -836,7 +823,7 @@ private fun NowPlayingControlsBlock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.QueueMusic,
+                    imageVector = SideBIcons.QueueMusic,
                     contentDescription = null,
                     tint = SideBColors.Accent,
                     modifier = Modifier.size(18.dp)
