@@ -2,7 +2,6 @@ package app.sideb.player.player
 
 import android.app.Application
 import android.content.ComponentName
-import android.content.ContentUris
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -16,6 +15,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +39,7 @@ data class QueueItem(
     val uid: Long,
     val index: Int,
     val trackId: Long,
+    val stableKey: String,
     val title: String,
     val artist: String,
     val albumId: Long,
@@ -56,6 +57,7 @@ data class RemovedQueueEntry(
 data class PlaybackUiState(
     val isConnected: Boolean = false,
     val currentTrackId: Long? = null,
+    val currentTrackKey: String? = null,
     val currentTitle: String = "",
     val currentArtist: String = "",
     val currentAlbum: String = "",
@@ -94,6 +96,8 @@ private data class PendingPlayRequest(
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val preferences = PreferencesRepository(application)
+
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
@@ -112,7 +116,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var activeQueueSourceId: String? = null
     private var activeQueueTrackIds: List<Long> = emptyList()
     private var lastPlayTriggerElapsedMs = 0L
+    private var lastPersistElapsedMs = 0L
     private var consecutiveErrorCount = 0
+    private var hasAttemptedRestore = false
 
     private val uidGenerator = AtomicLong(1L)
 
@@ -126,7 +132,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 consecutiveErrorCount = 0
+            } else {
+                persistPlaybackStateNow()
             }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            persistPlaybackStateNow()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            persistPlaybackStateNow()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -181,6 +197,53 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             },
             ContextCompat.getMainExecutor(context)
         )
+    }
+
+    /**
+     * Восстанавливает последний трек, позицию и режим повтора после перезапуска без автостарта.
+     */
+    fun restoreLastPlaybackIfNeeded(availableTracks: List<Track>) {
+        if (hasAttemptedRestore || availableTracks.isEmpty()) return
+        val controller = mediaController ?: return
+        if (controller.mediaItemCount > 0) {
+            hasAttemptedRestore = true
+            return
+        }
+        hasAttemptedRestore = true
+
+        viewModelScope.launch {
+            val snapshot = runCatching { preferences.readPlaybackSnapshot() }.getOrNull()
+                ?: return@launch
+            val savedKey = snapshot.lastTrackKey ?: return@launch
+            val targetIndex = availableTracks.indexOfFirst { it.stableKey == savedKey }
+            if (targetIndex < 0) return@launch
+
+            val safeRepeat = when (snapshot.lastRepeatMode) {
+                Player.REPEAT_MODE_ALL, Player.REPEAT_MODE_ONE -> snapshot.lastRepeatMode
+                else -> Player.REPEAT_MODE_OFF
+            }
+            controller.repeatMode = safeRepeat
+            controller.shuffleModeEnabled = false
+            isQueueShuffled = false
+            activeQueueSourceId = snapshot.lastQueueSourceId ?: "restored"
+            activeQueueTrackIds = availableTracks.map { it.id }
+
+            val mediaItems = withContext(Dispatchers.Default) {
+                availableTracks.map { it.toMediaItem() }
+            }
+            val startPos = snapshot.lastPositionMs.coerceIn(
+                0L,
+                availableTracks[targetIndex].durationMs.coerceAtLeast(0L)
+            )
+
+            applyMediaItemsInBatches(
+                controller = controller,
+                mediaItems = mediaItems,
+                startIndex = targetIndex,
+                startPositionMs = startPos,
+                autoPlay = false
+            )
+        }
     }
 
     fun playTracks(
@@ -321,6 +384,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         startIndex: Int,
         queueSourceId: String
     ) {
+        hasAttemptedRestore = true
         consecutiveErrorCount = 0
         controller.shuffleModeEnabled = false
         isQueueShuffled = false
@@ -328,12 +392,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         activeQueueSourceId = queueSourceId
         activeQueueTrackIds = tracks.map { it.id }
 
-        loadQueueInBatches(
-            controller = controller,
-            tracks = tracks,
-            startIndex = startIndex,
-            onItemsBuilt = null
-        )
+        queueLoadJob?.cancel()
+        queueLoadJob = viewModelScope.launch {
+            val mediaItems = withContext(Dispatchers.Default) {
+                tracks.map { it.toMediaItem() }
+            }
+            applyMediaItemsInBatches(
+                controller = controller,
+                mediaItems = mediaItems,
+                startIndex = startIndex,
+                startPositionMs = 0L,
+                autoPlay = true
+            )
+        }
     }
 
     private fun startShuffledQueue(
@@ -341,6 +412,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         tracks: List<Track>,
         queueSourceId: String
     ) {
+        hasAttemptedRestore = true
         consecutiveErrorCount = 0
         controller.shuffleModeEnabled = false
         isQueueShuffled = true
@@ -360,27 +432,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             applyMediaItemsInBatches(
                 controller = controller,
                 mediaItems = shuffledItems,
-                startIndex = 0
-            )
-        }
-    }
-
-    private fun loadQueueInBatches(
-        controller: MediaController,
-        tracks: List<Track>,
-        startIndex: Int,
-        onItemsBuilt: ((List<MediaItem>) -> Unit)?
-    ) {
-        queueLoadJob?.cancel()
-        queueLoadJob = viewModelScope.launch {
-            val mediaItems = withContext(Dispatchers.Default) {
-                tracks.map { it.toMediaItem() }
-            }
-            onItemsBuilt?.invoke(mediaItems)
-            applyMediaItemsInBatches(
-                controller = controller,
-                mediaItems = mediaItems,
-                startIndex = startIndex
+                startIndex = 0,
+                startPositionMs = 0L,
+                autoPlay = true
             )
         }
     }
@@ -388,16 +442,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun applyMediaItemsInBatches(
         controller: MediaController,
         mediaItems: List<MediaItem>,
-        startIndex: Int
+        startIndex: Int,
+        startPositionMs: Long,
+        autoPlay: Boolean
     ) {
         if (mediaItems.isEmpty()) return
         val safeStart = startIndex.coerceIn(mediaItems.indices)
 
         if (mediaItems.size <= QUEUE_BATCH_SIZE) {
             isBatchLoadingQueue = false
-            controller.setMediaItems(mediaItems, safeStart, 0L)
+            controller.setMediaItems(mediaItems, safeStart, startPositionMs)
             controller.prepare()
-            controller.play()
+            if (autoPlay) controller.play()
             syncStateFromPlayer(controller, refreshQueue = true)
             return
         }
@@ -406,9 +462,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         try {
             val initialEnd = minOf(safeStart + QUEUE_BATCH_SIZE, mediaItems.size)
             val initialBatch = mediaItems.subList(safeStart, initialEnd)
-            controller.setMediaItems(initialBatch, 0, 0L)
+            controller.setMediaItems(initialBatch, 0, startPositionMs)
             controller.prepare()
-            controller.play()
+            if (autoPlay) controller.play()
             syncStateFromPlayer(controller, refreshQueue = false)
 
             var tailOffset = initialEnd
@@ -442,12 +498,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (controller.mediaItemCount == 0) return
             consecutiveErrorCount = 0
             when (controller.playbackState) {
-                Player.STATE_IDLE -> {
-                    controller.prepare()
-                }
-                Player.STATE_ENDED -> {
-                    controller.seekTo(0L)
-                }
+                Player.STATE_IDLE -> controller.prepare()
+                Player.STATE_ENDED -> controller.seekTo(0L)
             }
             controller.play()
         }
@@ -493,6 +545,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 hasPrevious = controller.hasPreviousMediaItem() || clamped > PREVIOUS_THRESHOLD_MS
             )
         }
+        persistPlaybackStateNow()
     }
 
     fun toggleShuffle() {
@@ -684,6 +737,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         syncStateFromPlayer(controller, refreshQueue = true)
     }
 
+    private fun persistPlaybackStateNow() {
+        val controller = mediaController ?: return
+        val item = controller.currentMediaItem ?: return
+        val key = item.mediaMetadata.extras?.getString(EXTRA_STABLE_KEY) ?: return
+        val pos = controller.currentPosition.coerceAtLeast(0L)
+        val repeat = controller.repeatMode
+        val sourceId = activeQueueSourceId
+        lastPersistElapsedMs = SystemClock.elapsedRealtime()
+
+        viewModelScope.launch {
+            preferences.savePlaybackSnapshot(
+                trackKey = key,
+                positionMs = pos,
+                queueSourceId = sourceId,
+                repeatMode = repeat
+            )
+        }
+    }
+
     private fun handlePlaybackError(error: PlaybackException) {
         val controller = mediaController ?: return
         val currentTitle = controller.currentMediaItem?.mediaMetadata?.title
@@ -757,6 +829,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val extras = metadata?.extras
 
         val trackId = item?.mediaId?.toLongOrNull()
+        val stableKey = extras?.getString(EXTRA_STABLE_KEY)
         val uriString = extras?.getString(EXTRA_CONTENT_URI)
         val trackUri = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val albumId = extras?.getLong(EXTRA_ALBUM_ID, 0L) ?: 0L
@@ -778,6 +851,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = PlaybackUiState(
             isConnected = true,
             currentTrackId = trackId,
+            currentTrackKey = stableKey,
             currentTitle = metadata?.title?.toString().orEmpty(),
             currentArtist = metadata?.artist?.toString().orEmpty(),
             currentAlbum = metadata?.albumTitle?.toString().orEmpty(),
@@ -818,6 +892,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 uid = extractItemUid(item, index),
                 index = index,
                 trackId = item.mediaId.toLongOrNull() ?: index.toLong(),
+                stableKey = extras?.getString(EXTRA_STABLE_KEY).orEmpty(),
                 title = metadata.title?.toString().orEmpty().ifEmpty { "Без названия" },
                 artist = metadata.artist?.toString().orEmpty().ifEmpty { "Неизвестный исполнитель" },
                 albumId = extras?.getLong(EXTRA_ALBUM_ID, 0L) ?: 0L,
@@ -851,6 +926,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                 hasPrevious = controller.hasPreviousMediaItem() || pos > PREVIOUS_THRESHOLD_MS
                             )
                         }
+                        if (SystemClock.elapsedRealtime() - lastPersistElapsedMs >= PERIODIC_PERSIST_MS) {
+                            persistPlaybackStateNow()
+                        }
                     }
                     delay(400L)
                 }
@@ -865,6 +943,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val uid = uidGenerator.getAndIncrement()
         val extras = Bundle().apply {
             putLong(EXTRA_QUEUE_UID, uid)
+            putString(EXTRA_STABLE_KEY, stableKey)
             putLong(EXTRA_ALBUM_ID, albumId)
             putString(EXTRA_CONTENT_URI, contentUri.toString())
             putLong(EXTRA_DURATION_MS, durationMs)
@@ -872,20 +951,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             putLong(EXTRA_SIZE_BYTES, sizeBytes)
         }
 
-        val albumArtUri = if (albumId > 0L) {
-            ContentUris.withAppendedId(
-                Uri.parse("content://media/external/audio/albumart"),
-                albumId
-            )
-        } else {
-            null
-        }
-
+        // Передаём contentUri трека: SideBBitmapLoader в PlaybackService извлечёт обложку из кэша/ID3
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
-            .setArtworkUri(albumArtUri)
+            .setArtworkUri(contentUri)
             .setExtras(extras)
             .build()
 
@@ -897,6 +968,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        persistPlaybackStateNow()
         queueLoadJob?.cancel()
         progressTickerJob?.cancel()
         mediaController?.removeListener(playerListener)
@@ -908,6 +980,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val EXTRA_QUEUE_UID = "sideb_queue_uid"
+        private const val EXTRA_STABLE_KEY = "sideb_stable_key"
         private const val EXTRA_ALBUM_ID = "sideb_album_id"
         private const val EXTRA_CONTENT_URI = "sideb_content_uri"
         private const val EXTRA_DURATION_MS = "sideb_duration_ms"
@@ -915,6 +988,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private const val EXTRA_SIZE_BYTES = "sideb_size_bytes"
         private const val QUEUE_BATCH_SIZE = 200
         private const val PLAY_DEBOUNCE_MS = 280L
+        private const val PERIODIC_PERSIST_MS = 10_000L
         private const val MAX_CONSECUTIVE_ERRORS = 3
         private const val PREVIOUS_THRESHOLD_MS = 3_000L
     }
