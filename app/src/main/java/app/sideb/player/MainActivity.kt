@@ -15,6 +15,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,9 +71,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.sideb.player.data.createSideBImageLoader
 import app.sideb.player.player.PlayerViewModel
 import app.sideb.player.ui.library.LibraryScreen
 import app.sideb.player.ui.library.LibraryViewModel
+import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
 import app.sideb.player.ui.theme.SideBTheme
 
@@ -98,8 +106,10 @@ private fun SideBApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val imageLoader = remember(context) { createSideBImageLoader(context) }
 
     var hasRequestedPermissionOnce by remember { mutableStateOf(false) }
+    var showNowPlaying by remember { mutableStateOf(false) }
 
     val permissionsToRequest = remember {
         buildList {
@@ -123,6 +133,12 @@ private fun SideBApp(
         libraryViewModel.onPermissionStatusChanged(hasAudioPermission(context))
     }
 
+    LaunchedEffect(playbackState.hasActiveTrack) {
+        if (!playbackState.hasActiveTrack) {
+            showNowPlaying = false
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -140,25 +156,61 @@ private fun SideBApp(
             onOpenSettings = { openAppSettings(context) }
         )
     } else {
-        LibraryScreen(
-            uiState = uiState,
-            playbackState = playbackState,
-            onRescan = libraryViewModel::rescanLibrary,
-            onSelectTab = libraryViewModel::selectTab,
-            onOpenFolder = libraryViewModel::openFolder,
-            onCloseFolder = libraryViewModel::closeFolder,
-            onSetSearchActive = libraryViewModel::setSearchActive,
-            onSearchQueryChange = libraryViewModel::onSearchQueryChange,
-            onSetSortOption = libraryViewModel::setSortOption,
-            onApplyFolders = libraryViewModel::saveAllowedFolders,
-            onResetFolders = libraryViewModel::resetFolderWhitelist,
-            onToggleFavorite = libraryViewModel::toggleFavorite,
-            onPlayTracks = playerViewModel::playTracks,
-            onPlayShuffled = playerViewModel::playShuffled,
-            onTogglePlayPause = playerViewModel::togglePlayPause,
-            onSkipPrevious = playerViewModel::skipToPrevious,
-            onSkipNext = playerViewModel::skipToNext
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            LibraryScreen(
+                uiState = uiState,
+                playbackState = playbackState,
+                imageLoader = imageLoader,
+                onRescan = libraryViewModel::rescanLibrary,
+                onSelectTab = libraryViewModel::selectTab,
+                onOpenFolder = libraryViewModel::openFolder,
+                onCloseFolder = libraryViewModel::closeFolder,
+                onSetSearchActive = libraryViewModel::setSearchActive,
+                onSearchQueryChange = libraryViewModel::onSearchQueryChange,
+                onSetSortOption = libraryViewModel::setSortOption,
+                onApplyFolders = libraryViewModel::saveAllowedFolders,
+                onResetFolders = libraryViewModel::resetFolderWhitelist,
+                onToggleFavorite = libraryViewModel::toggleFavorite,
+                onPlayTracks = playerViewModel::playTracks,
+                onPlayShuffled = playerViewModel::playShuffled,
+                onTogglePlayPause = playerViewModel::togglePlayPause,
+                onSkipPrevious = playerViewModel::skipToPrevious,
+                onSkipNext = playerViewModel::skipToNext,
+                onOpenNowPlaying = { showNowPlaying = true }
+            )
+
+            AnimatedVisibility(
+                visible = showNowPlaying && playbackState.hasActiveTrack,
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 280),
+                    initialOffsetY = { it }
+                ) + fadeIn(animationSpec = tween(durationMillis = 200)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 240),
+                    targetOffsetY = { it }
+                ) + fadeOut(animationSpec = tween(durationMillis = 180))
+            ) {
+                val currentTrackId = playbackState.currentTrackId
+                NowPlayingScreen(
+                    playbackState = playbackState,
+                    isFavorite = currentTrackId != null && currentTrackId in uiState.favoriteTrackIds,
+                    imageLoader = imageLoader,
+                    onToggleFavorite = {
+                        currentTrackId?.let(libraryViewModel::toggleFavorite)
+                    },
+                    onTogglePlayPause = playerViewModel::togglePlayPause,
+                    onSkipPrevious = playerViewModel::skipToPrevious,
+                    onSkipNext = playerViewModel::skipToNext,
+                    onSeekTo = playerViewModel::seekTo,
+                    onToggleShuffle = playerViewModel::toggleShuffle,
+                    onCycleRepeat = playerViewModel::cycleRepeatMode,
+                    onPlayQueueIndex = playerViewModel::playQueueIndex,
+                    onMoveQueueItem = playerViewModel::moveQueueItem,
+                    onRemoveQueueItem = playerViewModel::removeFromQueue,
+                    onDismiss = { showNowPlaying = false }
+                )
+            }
+        }
     }
 }
 
