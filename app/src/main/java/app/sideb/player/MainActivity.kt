@@ -15,6 +15,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +42,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,8 +50,10 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -74,6 +82,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,9 +100,12 @@ import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.createSideBImageLoader
 import app.sideb.player.data.formatDuration
+import app.sideb.player.player.PlaybackUiState
+import app.sideb.player.player.PlayerViewModel
 import app.sideb.player.ui.library.FolderFilterSheet
 import app.sideb.player.ui.library.LibraryUiState
 import app.sideb.player.ui.library.LibraryViewModel
+import app.sideb.player.ui.library.MiniPlayerBar
 import app.sideb.player.ui.theme.SideBColors
 import app.sideb.player.ui.theme.SideBTheme
 import coil.ImageLoader
@@ -120,11 +132,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SideBApp(
-    viewModel: LibraryViewModel = viewModel()
+    libraryViewModel: LibraryViewModel = viewModel(),
+    playerViewModel: PlayerViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+    val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
 
     var hasRequestedPermissionOnce by remember { mutableStateOf(false) }
 
@@ -143,17 +157,17 @@ private fun SideBApp(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         hasRequestedPermissionOnce = true
-        viewModel.onPermissionStatusChanged(hasAudioPermission(context))
+        libraryViewModel.onPermissionStatusChanged(hasAudioPermission(context))
     }
 
     LaunchedEffect(Unit) {
-        viewModel.onPermissionStatusChanged(hasAudioPermission(context))
+        libraryViewModel.onPermissionStatusChanged(hasAudioPermission(context))
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.onPermissionStatusChanged(hasAudioPermission(context))
+                libraryViewModel.onPermissionStatusChanged(hasAudioPermission(context))
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -167,12 +181,19 @@ private fun SideBApp(
             onOpenSettings = { openAppSettings(context) }
         )
     } else {
-        LibraryStageTwoScreen(
+        LibraryStageThreeScreen(
             uiState = uiState,
-            onRescan = viewModel::rescanLibrary,
-            onApplyFolders = viewModel::saveAllowedFolders,
-            onResetFolders = viewModel::resetFolderWhitelist,
-            onToggleFavorite = viewModel::toggleFavorite
+            playbackState = playbackState,
+            onRescan = libraryViewModel::rescanLibrary,
+            onApplyFolders = libraryViewModel::saveAllowedFolders,
+            onResetFolders = libraryViewModel::resetFolderWhitelist,
+            onToggleFavorite = libraryViewModel::toggleFavorite,
+            onPlayTrackAt = { index ->
+                playerViewModel.playTracks(uiState.visibleTracks, index)
+            },
+            onTogglePlayPause = playerViewModel::togglePlayPause,
+            onSkipPrevious = playerViewModel::skipToPrevious,
+            onSkipNext = playerViewModel::skipToNext
         )
     }
 }
@@ -303,7 +324,7 @@ private fun PermissionOnboardingScreen(
                             .fillMaxWidth()
                             .height(52.dp),
                         shape = RoundedCornerShape(18.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SideBColors.Outline)
+                        border = BorderStroke(1.dp, SideBColors.Outline)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -325,12 +346,17 @@ private fun PermissionOnboardingScreen(
 }
 
 @Composable
-private fun LibraryStageTwoScreen(
+private fun LibraryStageThreeScreen(
     uiState: LibraryUiState,
+    playbackState: PlaybackUiState,
     onRescan: () -> Unit,
     onApplyFolders: (Set<String>) -> Unit,
     onResetFolders: () -> Unit,
-    onToggleFavorite: (Long) -> Unit
+    onToggleFavorite: (Long) -> Unit,
+    onPlayTrackAt: (Int) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -363,13 +389,43 @@ private fun LibraryStageTwoScreen(
             )
         },
         bottomBar = {
-            StageTwoBottomControls(
-                uiState = uiState,
-                onOpenFolderFilter = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showFolderSheet = true
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SideBColors.Background)
+            ) {
+                AnimatedVisibility(
+                    visible = playbackState.hasActiveTrack,
+                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
+                ) {
+                    MiniPlayerBar(
+                        state = playbackState,
+                        imageLoader = imageLoader,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipPrevious = onSkipPrevious,
+                        onSkipNext = onSkipNext,
+                        onOpenNowPlaying = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(
+                                    message = "Полноэкранный плеер и очередь подключим на Этапе 5",
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    )
                 }
-            )
+
+                StageThreeBottomControls(
+                    uiState = uiState,
+                    onOpenFolderFilter = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showFolderSheet = true
+                    }
+                )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -430,24 +486,21 @@ private fun LibraryStageTwoScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(
+                        itemsIndexed(
                             items = uiState.visibleTracks,
-                            key = { it.id }
-                        ) { track ->
+                            key = { _, track -> track.id }
+                        ) { index, track ->
                             val isFavorite = track.id in uiState.favoriteTrackIds
+                            val isCurrent = playbackState.currentTrackId == track.id
                             TrackRow(
                                 track = track,
                                 isFavorite = isFavorite,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && playbackState.isPlaying,
                                 imageLoader = imageLoader,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            message = "«${track.title}» — звук подключим на Этапе 3",
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
+                                    onPlayTrackAt(index)
                                 },
                                 onToggleFavorite = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -537,7 +590,7 @@ private fun LibraryTopHeader(
 }
 
 @Composable
-private fun StageTwoBottomControls(
+private fun StageThreeBottomControls(
     uiState: LibraryUiState,
     onOpenFolderFilter: () -> Unit
 ) {
@@ -553,7 +606,7 @@ private fun StageTwoBottomControls(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -630,15 +683,21 @@ private fun StageTwoBottomControls(
 private fun TrackRow(
     track: Track,
     isFavorite: Boolean,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val containerColor = if (isCurrent) SideBColors.SurfaceElevated else SideBColors.SurfaceCard
+    val borderColor = if (isCurrent) SideBColors.Accent.copy(alpha = 0.5f) else Color.Transparent
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(SideBColors.SurfaceCard)
+            .background(containerColor)
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -664,6 +723,21 @@ private fun TrackRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            if (isCurrent) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x990E0F12)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
+                        contentDescription = null,
+                        tint = SideBColors.Accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -672,7 +746,8 @@ private fun TrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = SideBColors.TextPrimary,
+                color = if (isCurrent) SideBColors.Accent else SideBColors.TextPrimary,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
