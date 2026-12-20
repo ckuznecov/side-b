@@ -1,5 +1,6 @@
 package app.sideb.player.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.data.AudioFolder
+import app.sideb.player.data.pluralizeTracks
 import app.sideb.player.ui.theme.SideBColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,12 +66,16 @@ fun FolderFilterSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
 
-    var selectedPaths by remember(folders, whitelistConfigured, allowedFolders) {
+    val existingPaths = remember(folders) {
+        folders.map { it.path }.toSet()
+    }
+
+    var selectedPaths by remember(existingPaths, whitelistConfigured, allowedFolders) {
         mutableStateOf(
             if (whitelistConfigured) {
-                allowedFolders
+                allowedFolders.intersect(existingPaths)
             } else {
-                folders.map { it.path }.toSet()
+                existingPaths
             }
         )
     }
@@ -78,6 +84,7 @@ fun FolderFilterSheet(
         folders.filter { it.path in selectedPaths }.sumOf { it.trackCount }
     }
     val allSelected = folders.isNotEmpty() && selectedPaths.size == folders.size
+    val canSave = selectedPaths.isNotEmpty()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -106,9 +113,11 @@ fun FolderFilterSheet(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Выбрано: ${selectedPaths.size} из ${folders.size} · $selectedTracksCount треков",
+                        text = "Выбрано: ${selectedPaths.size} из ${folders.size} · ${pluralizeTracks(selectedTracksCount)}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SideBColors.TextSecondary
+                        color = SideBColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -119,9 +128,10 @@ fun FolderFilterSheet(
                             selectedPaths = if (allSelected) {
                                 emptySet()
                             } else {
-                                folders.map { it.path }.toSet()
+                                existingPaths
                             }
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = if (allSelected) "Снять всё" else "Выбрать всё",
@@ -192,7 +202,7 @@ fun FolderFilterSheet(
                         .weight(1f)
                         .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SideBColors.Outline)
+                    border = BorderStroke(1.dp, SideBColors.Outline)
                 ) {
                     Text(
                         text = "Все папки",
@@ -207,13 +217,16 @@ fun FolderFilterSheet(
                         onApply(selectedPaths)
                         onDismiss()
                     },
+                    enabled = canSave,
                     modifier = Modifier
                         .weight(1.35f)
                         .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SideBColors.Accent,
-                        contentColor = SideBColors.OnAccent
+                        contentColor = SideBColors.OnAccent,
+                        disabledContainerColor = SideBColors.SurfaceElevated,
+                        disabledContentColor = SideBColors.TextMuted
                     )
                 ) {
                     Text(
@@ -239,6 +252,7 @@ private fun FolderSelectableRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(containerColor)
             .border(1.dp, borderColor, RoundedCornerShape(16.dp))
@@ -271,13 +285,27 @@ private fun FolderSelectableRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = "${folder.path} · ${folder.trackCount}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SideBColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = folder.path,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SideBColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = " · ${pluralizeTracks(folder.trackCount)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SideBColors.TextMuted,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
