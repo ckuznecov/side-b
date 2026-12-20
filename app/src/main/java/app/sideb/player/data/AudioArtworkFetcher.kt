@@ -17,7 +17,8 @@ import coil.request.Options
 
 class TrackArtworkKeyer : Keyer<TrackArtwork> {
     override fun key(data: TrackArtwork, options: Options): String {
-        return "sideb_art_${data.trackUri}"
+        val quality = if (data.highRes) "hi" else "lo"
+        return "sideb_art_${data.trackUri}_$quality"
     }
 }
 
@@ -28,7 +29,13 @@ class AudioArtworkFetcher(
 
     override suspend fun fetch(): FetchResult? {
         val context = options.context
-        val bitmap = loadViaMediaStore(context) ?: loadViaMetadataRetriever(context) ?: return null
+        val targetPx = if (data.highRes) 800 else 320
+
+        val bitmap = if (data.highRes) {
+            loadViaMetadataRetriever(context, targetPx) ?: loadViaMediaStore(context, targetPx)
+        } else {
+            loadViaMediaStore(context, targetPx) ?: loadViaMetadataRetriever(context, targetPx)
+        } ?: return null
 
         return DrawableResult(
             drawable = BitmapDrawable(context.resources, bitmap),
@@ -37,16 +44,16 @@ class AudioArtworkFetcher(
         )
     }
 
-    private fun loadViaMediaStore(context: Context): Bitmap? {
+    private fun loadViaMediaStore(context: Context, targetPx: Int): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         return try {
-            context.contentResolver.loadThumbnail(data.trackUri, Size(320, 320), null)
+            context.contentResolver.loadThumbnail(data.trackUri, Size(targetPx, targetPx), null)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun loadViaMetadataRetriever(context: Context): Bitmap? {
+    private fun loadViaMetadataRetriever(context: Context, targetPx: Int): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, data.trackUri)
@@ -54,7 +61,12 @@ class AudioArtworkFetcher(
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(embedded, 0, embedded.size, bounds)
             val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 320, 320)
+                inSampleSize = calculateInSampleSize(
+                    bounds.outWidth,
+                    bounds.outHeight,
+                    targetPx,
+                    targetPx
+                )
             }
             BitmapFactory.decodeByteArray(embedded, 0, embedded.size, decodeOptions)
         } catch (_: Exception) {
