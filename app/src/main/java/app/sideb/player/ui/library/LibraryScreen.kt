@@ -7,11 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -21,68 +19,37 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -97,53 +64,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.sideb.player.R
 import app.sideb.player.data.AudioFolder
 import app.sideb.player.data.Track
-import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.TrackSortOption
-import app.sideb.player.data.formatDuration
-import app.sideb.player.data.pluralizeFolders
-import app.sideb.player.data.pluralizeTracks
 import app.sideb.player.player.PlaybackUiState
+import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
-import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
     playbackState: PlaybackUiState,
     imageLoader: ImageLoader,
-    onRescan: () -> Unit,
+    onRescan: (Boolean) -> Unit,
     onSelectTab: (LibraryTab) -> Unit,
     onOpenFolder: (String) -> Unit,
     onNavigateToFolder: (String) -> Unit,
@@ -151,9 +106,10 @@ fun LibraryScreen(
     onSetSearchActive: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSetSortOption: (TrackSortOption) -> Unit,
+    onToggleShortTracks: (Boolean) -> Unit,
     onApplyFolders: (Set<String>) -> Unit,
     onResetFolders: () -> Unit,
-    onToggleFavorite: (Long) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onHideTrack: (Track) -> Unit,
     onPlayTracks: (List<Track>, Int, String) -> Unit,
     onPlayShuffled: (List<Track>, String) -> Unit,
@@ -173,7 +129,6 @@ fun LibraryScreen(
     var actionMenuTrack by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
 
-    // Раздельные состояния скролла для каждой вкладки
     val tracksListState = rememberLazyListState()
     val foldersListState = rememberLazyListState()
     val favoritesListState = rememberLazyListState()
@@ -204,7 +159,7 @@ fun LibraryScreen(
         containerColor = SideBColors.Background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LibraryTopHeader(
+            LibraryTopBar(
                 uiState = uiState,
                 onBackClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -220,7 +175,7 @@ fun LibraryScreen(
                 },
                 onRescan = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onRescan()
+                    onRescan(false)
                 }
             )
         },
@@ -273,137 +228,183 @@ fun LibraryScreen(
             }
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when {
-                uiState.isScanning && !uiState.hasCompletedInitialScan -> {
-                    ScanningPlaceholder()
-                }
-
-                uiState.totalTracksOnDevice == 0 && uiState.hasCompletedInitialScan -> {
-                    EmptyLibraryCard(
-                        title = "Аудиофайлы не найдены",
-                        subtitle = "Скачай треки в папку Music или Download и нажми обновить.",
-                        actionLabel = "Сканировать снова",
-                        onAction = onRescan
-                    )
-                }
-
-                uiState.visibleTracks.isEmpty() && uiState.whitelistConfigured -> {
-                    EmptyLibraryCard(
-                        title = "В выбранных папках пусто",
-                        subtitle = "Сейчас фильтр скрывает все ${pluralizeTracks(uiState.totalTracksOnDevice)} на телефоне.",
-                        actionLabel = "Выбрать папки",
-                        onAction = { showFolderSheet = true }
-                    )
-                }
-
-                uiState.isSearchActive -> {
-                    val searchSourceId = "search:${uiState.searchQuery.trim().lowercase()}"
-                    SearchContent(
-                        query = uiState.searchQuery,
-                        results = uiState.searchResults,
-                        favoriteTrackIds = uiState.favoriteTrackIds,
-                        playbackState = playbackState,
-                        imageLoader = imageLoader,
-                        listState = searchListState,
-                        onPlayTrackAt = { index ->
-                            onPlayTracks(uiState.searchResults, index, searchSourceId)
-                        },
-                        onToggleFavorite = onToggleFavorite,
-                        onOpenTrackMenu = { actionMenuTrack = it }
-                    )
-                }
-
-                uiState.selectedTab == LibraryTab.TRACKS -> {
-                    val tracksSourceId = "tracks:${uiState.sortOption.name}"
-                    TracksListContent(
-                        tracks = uiState.visibleTracks,
-                        sortOption = uiState.sortOption,
-                        favoriteTrackIds = uiState.favoriteTrackIds,
-                        playbackState = playbackState,
-                        imageLoader = imageLoader,
-                        listState = tracksListState,
-                        showFolderSubtitle = true,
-                        onShuffleAll = { onPlayShuffled(uiState.visibleTracks, tracksSourceId) },
-                        onOpenSort = { showSortSheet = true },
-                        onPlayTrackAt = { index ->
-                            onPlayTracks(uiState.visibleTracks, index, tracksSourceId)
-                        },
-                        onToggleFavorite = onToggleFavorite,
-                        onOpenTrackMenu = { actionMenuTrack = it }
-                    )
-                }
-
-                uiState.selectedTab == LibraryTab.FOLDERS -> {
-                    if (uiState.openedFolderPath != null) {
-                        val folderSourceId = "folder:${uiState.openedFolderPath}:${uiState.sortOption.name}"
-                        TracksListContent(
-                            tracks = uiState.openedFolderTracks,
-                            sortOption = uiState.sortOption,
-                            favoriteTrackIds = uiState.favoriteTrackIds,
-                            playbackState = playbackState,
-                            imageLoader = imageLoader,
-                            listState = openedFolderListState,
-                            showFolderSubtitle = false,
-                            onShuffleAll = {
-                                onPlayShuffled(uiState.openedFolderTracks, folderSourceId)
-                            },
-                            onOpenSort = { showSortSheet = true },
-                            onPlayTrackAt = { index ->
-                                onPlayTracks(uiState.openedFolderTracks, index, folderSourceId)
-                            },
-                            onToggleFavorite = onToggleFavorite,
-                            onOpenTrackMenu = { actionMenuTrack = it }
-                        )
-                    } else {
-                        FoldersListContent(
-                            folders = uiState.visibleFolders,
-                            whitelistConfigured = uiState.whitelistConfigured,
-                            listState = foldersListState,
-                            onOpenFolder = { folder ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenFolder(folder.path)
-                            },
-                            onOpenWhitelist = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showFolderSheet = true
-                            }
-                        )
+            val scanError = uiState.scanErrorMessage
+            if (scanError != null && uiState.totalTracksOnDevice > 0) {
+                ScanErrorBanner(
+                    message = scanError,
+                    onRetry = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRescan(false)
                     }
-                }
+                )
+            }
 
-                uiState.selectedTab == LibraryTab.FAVORITES -> {
-                    if (uiState.favoriteTracks.isEmpty()) {
-                        EmptyLibraryCard(
-                            title = "Пока без избранного",
-                            subtitle = "Нажимай на сердечко рядом с любимыми треками, чтобы собрать быстрый список здесь.",
-                            actionLabel = "Перейти к трекам",
-                            onAction = { onSelectTab(LibraryTab.TRACKS) }
+            if (uiState.isSearchActive) {
+                val searchSourceId = "search:${uiState.searchQuery.trim().lowercase()}"
+                SearchContent(
+                    query = uiState.searchQuery,
+                    results = uiState.searchResults,
+                    favoriteTrackKeys = uiState.favoriteTrackKeys,
+                    playbackState = playbackState,
+                    imageLoader = imageLoader,
+                    listState = searchListState,
+                    onPlayTrackAt = { index ->
+                        onPlayTracks(uiState.searchResults, index, searchSourceId)
+                    },
+                    onToggleFavorite = onToggleFavorite,
+                    onOpenTrackMenu = { actionMenuTrack = it }
+                )
+            } else {
+                val pullRefreshState = rememberPullToRefreshState()
+
+                PullToRefreshBox(
+                    isRefreshing = uiState.isRefreshing,
+                    onRefresh = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRescan(true)
+                    },
+                    state = pullRefreshState,
+                    indicator = {
+                        PullToRefreshDefaults.Indicator(
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            isRefreshing = uiState.isRefreshing,
+                            state = pullRefreshState,
+                            containerColor = SideBColors.SurfaceElevated,
+                            color = SideBColors.Accent
                         )
-                    } else {
-                        val favoritesSourceId = "favorites:${uiState.sortOption.name}"
-                        TracksListContent(
-                            tracks = uiState.favoriteTracks,
-                            sortOption = uiState.sortOption,
-                            favoriteTrackIds = uiState.favoriteTrackIds,
-                            playbackState = playbackState,
-                            imageLoader = imageLoader,
-                            listState = favoritesListState,
-                            showFolderSubtitle = true,
-                            onShuffleAll = {
-                                onPlayShuffled(uiState.favoriteTracks, favoritesSourceId)
-                            },
-                            onOpenSort = { showSortSheet = true },
-                            onPlayTrackAt = { index ->
-                                onPlayTracks(uiState.favoriteTracks, index, favoritesSourceId)
-                            },
-                            onToggleFavorite = onToggleFavorite,
-                            onOpenTrackMenu = { actionMenuTrack = it }
-                        )
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    when {
+                        uiState.isScanning && !uiState.hasCompletedInitialScan -> {
+                            ScanningPlaceholder()
+                        }
+
+                        scanError != null && uiState.totalTracksOnDevice == 0 -> {
+                            EmptyLibraryCard(
+                                title = "Ошибка чтения медиатеки",
+                                subtitle = scanError,
+                                actionLabel = stringResource(R.string.action_rescan),
+                                onAction = { onRescan(false) }
+                            )
+                        }
+
+                        uiState.totalTracksOnDevice == 0 && uiState.hasCompletedInitialScan -> {
+                            EmptyLibraryCard(
+                                title = stringResource(R.string.empty_device_title),
+                                subtitle = stringResource(R.string.empty_device_subtitle),
+                                actionLabel = stringResource(R.string.action_rescan),
+                                onAction = { onRescan(false) }
+                            )
+                        }
+
+                        uiState.visibleTracks.isEmpty() && uiState.whitelistConfigured -> {
+                            val totalLabel = pluralStringResource(
+                                R.plurals.tracks_count,
+                                uiState.totalTracksOnDevice,
+                                uiState.totalTracksOnDevice
+                            )
+                            EmptyLibraryCard(
+                                title = stringResource(R.string.empty_filtered_title),
+                                subtitle = "Сейчас фильтр скрывает все $totalLabel на телефоне.",
+                                actionLabel = stringResource(R.string.action_choose_folders),
+                                onAction = { showFolderSheet = true }
+                            )
+                        }
+
+                        uiState.selectedTab == LibraryTab.TRACKS -> {
+                            val tracksSourceId = "tracks:${uiState.sortOption.name}"
+                            TracksListContent(
+                                tracks = uiState.visibleTracks,
+                                sortOption = uiState.sortOption,
+                                favoriteTrackKeys = uiState.favoriteTrackKeys,
+                                playbackState = playbackState,
+                                imageLoader = imageLoader,
+                                listState = tracksListState,
+                                showFolderSubtitle = true,
+                                onShuffleAll = { onPlayShuffled(uiState.visibleTracks, tracksSourceId) },
+                                onOpenSort = { showSortSheet = true },
+                                onPlayTrackAt = { index ->
+                                    onPlayTracks(uiState.visibleTracks, index, tracksSourceId)
+                                },
+                                onToggleFavorite = onToggleFavorite,
+                                onOpenTrackMenu = { actionMenuTrack = it }
+                            )
+                        }
+
+                        uiState.selectedTab == LibraryTab.FOLDERS -> {
+                            if (uiState.openedFolderPath != null) {
+                                val folderSourceId = "folder:${uiState.openedFolderPath}:${uiState.sortOption.name}"
+                                TracksListContent(
+                                    tracks = uiState.openedFolderTracks,
+                                    sortOption = uiState.sortOption,
+                                    favoriteTrackKeys = uiState.favoriteTrackKeys,
+                                    playbackState = playbackState,
+                                    imageLoader = imageLoader,
+                                    listState = openedFolderListState,
+                                    showFolderSubtitle = false,
+                                    onShuffleAll = {
+                                        onPlayShuffled(uiState.openedFolderTracks, folderSourceId)
+                                    },
+                                    onOpenSort = { showSortSheet = true },
+                                    onPlayTrackAt = { index ->
+                                        onPlayTracks(uiState.openedFolderTracks, index, folderSourceId)
+                                    },
+                                    onToggleFavorite = onToggleFavorite,
+                                    onOpenTrackMenu = { actionMenuTrack = it }
+                                )
+                            } else {
+                                FoldersListContent(
+                                    folders = uiState.visibleFolders,
+                                    whitelistConfigured = uiState.whitelistConfigured,
+                                    listState = foldersListState,
+                                    onOpenFolder = { folder ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenFolder(folder.path)
+                                    },
+                                    onOpenWhitelist = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showFolderSheet = true
+                                    }
+                                )
+                            }
+                        }
+
+                        uiState.selectedTab == LibraryTab.FAVORITES -> {
+                            if (uiState.favoriteTracks.isEmpty()) {
+                                EmptyLibraryCard(
+                                    title = stringResource(R.string.empty_favorites_title),
+                                    subtitle = stringResource(R.string.empty_favorites_subtitle),
+                                    actionLabel = stringResource(R.string.action_go_to_tracks),
+                                    onAction = { onSelectTab(LibraryTab.TRACKS) }
+                                )
+                            } else {
+                                val favoritesSourceId = "favorites:${uiState.sortOption.name}"
+                                TracksListContent(
+                                    tracks = uiState.favoriteTracks,
+                                    sortOption = uiState.sortOption,
+                                    favoriteTrackKeys = uiState.favoriteTrackKeys,
+                                    playbackState = playbackState,
+                                    imageLoader = imageLoader,
+                                    listState = favoritesListState,
+                                    showFolderSubtitle = true,
+                                    onShuffleAll = {
+                                        onPlayShuffled(uiState.favoriteTracks, favoritesSourceId)
+                                    },
+                                    onOpenSort = { showSortSheet = true },
+                                    onPlayTrackAt = { index ->
+                                        onPlayTracks(uiState.favoriteTracks, index, favoritesSourceId)
+                                    },
+                                    onToggleFavorite = onToggleFavorite,
+                                    onOpenTrackMenu = { actionMenuTrack = it }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -415,6 +416,8 @@ fun LibraryScreen(
             folders = uiState.allFolders,
             whitelistConfigured = uiState.whitelistConfigured,
             allowedFolders = uiState.allowedFolders,
+            showShortTracks = uiState.showShortTracks,
+            onToggleShortTracks = onToggleShortTracks,
             onApply = onApplyFolders,
             onResetToAll = onResetFolders,
             onDismiss = { showFolderSheet = false }
@@ -481,170 +484,36 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibraryTopHeader(
-    uiState: LibraryUiState,
-    onBackClick: () -> Unit,
-    onOpenFolderFilter: () -> Unit,
-    onRescan: () -> Unit
+private fun ScanErrorBanner(
+    message: String,
+    onRetry: () -> Unit
 ) {
-    val showBack = uiState.isSearchActive ||
-        (uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null)
-
-    val title = when {
-        uiState.isSearchActive -> "Поиск"
-        uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderName != null -> uiState.openedFolderName
-        else -> "Side B"
-    }
-
-    val subtitle = when {
-        uiState.isScanning -> "Обновление медиатеки…"
-        uiState.isSearchActive -> {
-            if (uiState.searchQuery.isBlank()) {
-                "Название, исполнитель, альбом или папка"
-            } else {
-                "Найдено: ${pluralizeTracks(uiState.searchResults.size)}"
-            }
-        }
-        uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null -> {
-            "${pluralizeTracks(uiState.openedFolderTracks.size)} · ${uiState.openedFolderPath}"
-        }
-        uiState.selectedTab == LibraryTab.FOLDERS -> {
-            val mode = if (uiState.whitelistConfigured) "белый список" else "все папки"
-            "${pluralizeFolders(uiState.visibleFolders.size)} · $mode"
-        }
-        uiState.selectedTab == LibraryTab.FAVORITES -> {
-            "Избранное · ${pluralizeTracks(uiState.favoriteTracks.size)}"
-        }
-        else -> {
-            val folderSummary = if (uiState.whitelistConfigured) {
-                pluralizeFolders(uiState.visibleFolders.size)
-            } else {
-                "все папки"
-            }
-            "${pluralizeTracks(uiState.visibleTracks.size)} · $folderSummary"
-        }
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SideBColors.Background)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF332022))
+            .border(1.dp, Color(0xFF6B3A3E), RoundedCornerShape(14.dp))
+            .clickable(onClick = onRetry)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showBack) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(SideBColors.SurfaceCard)
-                        .border(1.dp, SideBColors.Outline, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Назад",
-                        tint = SideBColors.TextPrimary,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = SideBColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        if (!uiState.isSearchActive) {
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box {
-                    IconButton(
-                        onClick = onOpenFolderFilter,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(SideBColors.SurfaceCard)
-                            .border(
-                                1.dp,
-                                if (uiState.whitelistConfigured) {
-                                    SideBColors.Accent.copy(alpha = 0.5f)
-                                } else {
-                                    SideBColors.Outline
-                                },
-                                CircleShape
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Фильтр папок",
-                            tint = if (uiState.whitelistConfigured) {
-                                SideBColors.Accent
-                            } else {
-                                SideBColors.TextPrimary
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    if (uiState.whitelistConfigured) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(SideBColors.Accent)
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = onRescan,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(SideBColors.SurfaceCard)
-                        .border(1.dp, SideBColors.Outline, CircleShape)
-                ) {
-                    if (uiState.isScanning) {
-                        CircularProgressIndicator(
-                            color = SideBColors.Accent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Обновить библиотеку",
-                            tint = SideBColors.TextPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color(0xFFFFD0D0),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = SideBIcons.Refresh,
+            contentDescription = null,
+            tint = Color(0xFFFFD0D0),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -652,7 +521,7 @@ private fun LibraryTopHeader(
 private fun TracksListContent(
     tracks: List<Track>,
     sortOption: TrackSortOption,
-    favoriteTrackIds: Set<Long>,
+    favoriteTrackKeys: Set<String>,
     playbackState: PlaybackUiState,
     imageLoader: ImageLoader,
     listState: LazyListState,
@@ -660,7 +529,7 @@ private fun TracksListContent(
     onShuffleAll: () -> Unit,
     onOpenSort: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavorite: (Long) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -712,14 +581,14 @@ private fun TracksListContent(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Shuffle,
+                            imageVector = SideBIcons.Shuffle,
                             contentDescription = null,
                             tint = if (canShuffle) SideBColors.Accent else SideBColors.TextMuted,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Перемешать",
+                            text = stringResource(R.string.action_shuffle),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = if (canShuffle) SideBColors.Accent else SideBColors.TextMuted,
@@ -743,7 +612,7 @@ private fun TracksListContent(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SwapVert,
+                            imageVector = SideBIcons.SwapVert,
                             contentDescription = null,
                             tint = SideBColors.TextSecondary,
                             modifier = Modifier.size(18.dp)
@@ -764,8 +633,8 @@ private fun TracksListContent(
                 items = tracks,
                 key = { _, track -> track.id }
             ) { index, track ->
-                val isFavorite = track.id in favoriteTrackIds
-                val isCurrent = playbackState.currentTrackId == track.id
+                val isFavorite = track.stableKey in favoriteTrackKeys
+                val isCurrent = playbackState.currentTrackKey == track.stableKey
                 TrackRow(
                     track = track,
                     isFavorite = isFavorite,
@@ -779,7 +648,7 @@ private fun TracksListContent(
                     },
                     onToggleFavorite = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleFavorite(track.id)
+                        onToggleFavorite(track.stableKey)
                     },
                     onOpenMenu = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -858,7 +727,6 @@ private fun TrackFastScroller(
             .padding(vertical = 12.dp)
             .onSizeChanged { containerHeightPx = it.height.toFloat() }
     ) {
-        // Всплывающий индикатор позиции во время быстрого скролла
         if (isDragging && activeTrackIndex in tracks.indices) {
             val track = tracks[activeTrackIndex]
             val bubbleText = when (sortOption) {
@@ -892,7 +760,6 @@ private fun TrackFastScroller(
             }
         }
 
-        // Интерактивная полоса справа с достаточной зоной захвата
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -960,6 +827,11 @@ private fun FoldersListContent(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(folders, key = { it.path }) { folder ->
+            val countLabel = pluralStringResource(
+                R.plurals.tracks_count,
+                folder.trackCount,
+                folder.trackCount
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -979,7 +851,7 @@ private fun FoldersListContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
+                        imageVector = SideBIcons.FolderOpen,
                         contentDescription = null,
                         tint = SideBColors.Accent,
                         modifier = Modifier.size(22.dp)
@@ -1010,7 +882,7 @@ private fun FoldersListContent(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Text(
-                            text = " · ${pluralizeTracks(folder.trackCount)}",
+                            text = " · $countLabel",
                             style = MaterialTheme.typography.bodyMedium,
                             color = SideBColors.TextMuted,
                             maxLines = 1,
@@ -1022,7 +894,7 @@ private fun FoldersListContent(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
+                    imageVector = SideBIcons.ChevronRight,
                     contentDescription = null,
                     tint = SideBColors.TextMuted,
                     modifier = Modifier.size(22.dp)
@@ -1041,14 +913,18 @@ private fun FoldersListContent(
                 border = BorderStroke(1.dp, SideBColors.Outline)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Tune,
+                    imageVector = SideBIcons.Tune,
                     contentDescription = null,
                     tint = SideBColors.Accent,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (whitelistConfigured) "Изменить белый список папок" else "Настроить белый список папок",
+                    text = if (whitelistConfigured) {
+                        "Изменить белый список папок"
+                    } else {
+                        "Настроить белый список папок"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = SideBColors.TextPrimary
@@ -1062,12 +938,12 @@ private fun FoldersListContent(
 private fun SearchContent(
     query: String,
     results: List<Track>,
-    favoriteTrackIds: Set<Long>,
+    favoriteTrackKeys: Set<String>,
     playbackState: PlaybackUiState,
     imageLoader: ImageLoader,
     listState: LazyListState,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavorite: (Long) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1085,13 +961,13 @@ private fun SearchContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = SideBIcons.Search,
                         contentDescription = null,
                         tint = SideBColors.TextMuted,
                         modifier = Modifier.size(34.dp)
                     )
                     Text(
-                        text = "Начни вводить название трека или имя исполнителя",
+                        text = stringResource(R.string.search_empty_prompt),
                         style = MaterialTheme.typography.bodyMedium,
                         color = SideBColors.TextSecondary,
                         textAlign = TextAlign.Center
@@ -1108,7 +984,7 @@ private fun SearchContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "По запросу «${query.trim()}» ничего не найдено",
+                    text = stringResource(R.string.search_no_results, query.trim()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = SideBColors.TextSecondary,
                     textAlign = TextAlign.Center
@@ -1127,8 +1003,8 @@ private fun SearchContent(
                     items = results,
                     key = { _, track -> track.id }
                 ) { index, track ->
-                    val isFavorite = track.id in favoriteTrackIds
-                    val isCurrent = playbackState.currentTrackId == track.id
+                    val isFavorite = track.stableKey in favoriteTrackKeys
+                    val isCurrent = playbackState.currentTrackKey == track.stableKey
                     TrackRow(
                         track = track,
                         isFavorite = isFavorite,
@@ -1142,7 +1018,7 @@ private fun SearchContent(
                         },
                         onToggleFavorite = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleFavorite(track.id)
+                            onToggleFavorite(track.stableKey)
                         },
                         onOpenMenu = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1151,578 +1027,6 @@ private fun SearchContent(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SideBBottomNavBar(
-    selectedTab: LibraryTab,
-    onSelectTab: (LibraryTab) -> Unit,
-    onOpenSearch: () -> Unit
-) {
-    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(topShape)
-            .background(SideBColors.SurfaceCard)
-            .topRoundedOutline(cornerRadius = 24.dp, color = SideBColors.Outline)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            BottomNavItem(
-                label = LibraryTab.TRACKS.label,
-                icon = Icons.Rounded.QueueMusic,
-                selected = selectedTab == LibraryTab.TRACKS,
-                onClick = { onSelectTab(LibraryTab.TRACKS) },
-                modifier = Modifier.weight(1f)
-            )
-
-            BottomNavItem(
-                label = LibraryTab.FOLDERS.label,
-                icon = Icons.Rounded.Folder,
-                selected = selectedTab == LibraryTab.FOLDERS,
-                onClick = { onSelectTab(LibraryTab.FOLDERS) },
-                modifier = Modifier.weight(1f)
-            )
-
-            BottomNavItem(
-                label = LibraryTab.FAVORITES.label,
-                icon = Icons.Rounded.Favorite,
-                selected = selectedTab == LibraryTab.FAVORITES,
-                onClick = { onSelectTab(LibraryTab.FAVORITES) },
-                modifier = Modifier.weight(1f)
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.SurfaceElevated)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenSearch),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Поиск",
-                    tint = SideBColors.TextPrimary,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomNavItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val backgroundColor = if (selected) SideBColors.AccentDim else Color.Transparent
-    val contentColor = if (selected) SideBColors.Accent else SideBColors.TextSecondary
-
-    Column(
-        modifier = modifier
-            .heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(backgroundColor)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun BottomSearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboardController?.show()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SideBColors.Background)
-            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(topShape)
-                .background(SideBColors.SurfaceCard)
-                .topRoundedOutline(cornerRadius = 24.dp, color = SideBColors.Outline)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SideBColors.Background)
-                        .border(1.dp, SideBColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                        .padding(start = 14.dp, end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = SideBColors.Accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Поиск по медиатеке…",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = SideBColors.TextMuted,
-                                maxLines = 1
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.titleMedium.copy(
-                                color = SideBColors.TextPrimary
-                            ),
-                            cursorBrush = SolidColor(SideBColors.Accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = { keyboardController?.hide() }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
-
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onQueryChange("") },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Очистить",
-                                tint = SideBColors.TextSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SideBColors.SurfaceElevated)
-                        .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                        .clickable {
-                            keyboardController?.hide()
-                            onClose()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Закрыть поиск",
-                        tint = SideBColors.TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TrackActionsSheet(
-    track: Track,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    onNavigateToFolder: () -> Unit,
-    onShare: () -> Unit,
-    onHideTrack: () -> Unit,
-    onShowDetails: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val haptic = LocalHapticFeedback.current
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SideBColors.SurfaceCard,
-        contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-        ) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = SideBColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SideBColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            TrackActionRow(
-                icon = Icons.Rounded.PlaylistPlay,
-                label = "Играть следующим",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onPlayNext()
-                }
-            )
-            TrackActionRow(
-                icon = Icons.Rounded.PlaylistAdd,
-                label = "В конец очереди",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAddToQueueEnd()
-                }
-            )
-            TrackActionRow(
-                icon = Icons.Rounded.FolderOpen,
-                label = "Перейти в папку",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onNavigateToFolder()
-                }
-            )
-            TrackActionRow(
-                icon = Icons.Rounded.Share,
-                label = "Поделиться",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onShare()
-                }
-            )
-            TrackActionRow(
-                icon = Icons.Rounded.Info,
-                label = "Сведения о файле",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onShowDetails()
-                }
-            )
-            TrackActionRow(
-                icon = Icons.Rounded.VisibilityOff,
-                label = "Скрыть трек",
-                tint = Color(0xFFE57373),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onHideTrack()
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun TrackActionRow(
-    icon: ImageVector,
-    label: String,
-    tint: Color = SideBColors.TextPrimary,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (tint == SideBColors.TextPrimary) SideBColors.TextSecondary else tint,
-            modifier = Modifier.size(22.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = tint
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SortOptionsSheet(
-    currentOption: TrackSortOption,
-    onSelect: (TrackSortOption) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val haptic = LocalHapticFeedback.current
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SideBColors.SurfaceCard,
-        contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-        ) {
-            Text(
-                text = "Сортировка треков",
-                style = MaterialTheme.typography.headlineSmall,
-                color = SideBColors.TextPrimary
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TrackSortOption.entries.forEach { option ->
-                    val isSelected = option == currentOption
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 54.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isSelected) SideBColors.SurfaceElevated else SideBColors.Background)
-                            .border(
-                                1.dp,
-                                if (isSelected) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
-                                RoundedCornerShape(16.dp)
-                            )
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(option)
-                            }
-                            .padding(horizontal = 16.dp, vertical = 15.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = option.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) SideBColors.Accent else SideBColors.TextPrimary
-                        )
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = SideBColors.Accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TrackRow(
-    track: Track,
-    isFavorite: Boolean,
-    isCurrent: Boolean,
-    isPlaying: Boolean,
-    showFolderSubtitle: Boolean,
-    imageLoader: ImageLoader,
-    onClick: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onOpenMenu: () -> Unit
-) {
-    val containerColor = if (isCurrent) SideBColors.SurfaceElevated else SideBColors.SurfaceCard
-    val borderColor = if (isCurrent) SideBColors.Accent.copy(alpha = 0.5f) else Color.Transparent
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onOpenMenu
-            )
-            .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SideBColors.SurfaceElevated)
-                .border(1.dp, SideBColors.Outline, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = SideBColors.TextMuted,
-                modifier = Modifier.size(22.dp)
-            )
-            AsyncImage(
-                model = remember(track.id) { TrackArtwork(track.contentUri, track.albumId) },
-                contentDescription = null,
-                imageLoader = imageLoader,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (isCurrent) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0x990E0F12)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
-                        contentDescription = null,
-                        tint = SideBColors.Accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) SideBColors.Accent else SideBColors.TextPrimary,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = track.artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = " · ${formatDuration(track.durationMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextMuted,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            if (showFolderSubtitle) {
-                Text(
-                    text = track.folderPath,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        IconButton(
-            onClick = onToggleFavorite,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = if (isFavorite) "Убрать из избранного" else "В избранное",
-                tint = if (isFavorite) SideBColors.Accent else SideBColors.TextMuted,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        IconButton(
-            onClick = onOpenMenu,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = "Действия с треком",
-                tint = SideBColors.TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
         }
     }
 }
@@ -1743,7 +1047,7 @@ private fun ScanningPlaceholder() {
                 modifier = Modifier.size(32.dp)
             )
             Text(
-                text = "Сканируем медиатеку…",
+                text = stringResource(R.string.status_scanning),
                 style = MaterialTheme.typography.bodyMedium,
                 color = SideBColors.TextSecondary,
                 textAlign = TextAlign.Center
@@ -1762,6 +1066,7 @@ private fun EmptyLibraryCard(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1805,42 +1110,6 @@ private fun EmptyLibraryCard(
             }
         }
     }
-}
-
-private fun Modifier.topRoundedOutline(
-    cornerRadius: Dp,
-    color: Color,
-    strokeWidth: Dp = 1.dp
-): Modifier = drawBehind {
-    val strokePx = strokeWidth.toPx()
-    val halfStroke = strokePx / 2f
-    val r = cornerRadius.toPx().coerceAtMost(size.width / 2f)
-    val path = Path().apply {
-        moveTo(halfStroke, r)
-        arcTo(
-            rect = Rect(halfStroke, halfStroke, r * 2f - halfStroke, r * 2f - halfStroke),
-            startAngleDegrees = 180f,
-            sweepAngleDegrees = 90f,
-            forceMoveTo = false
-        )
-        lineTo(size.width - r, halfStroke)
-        arcTo(
-            rect = Rect(
-                size.width - r * 2f + halfStroke,
-                halfStroke,
-                size.width - halfStroke,
-                r * 2f - halfStroke
-            ),
-            startAngleDegrees = 270f,
-            sweepAngleDegrees = 90f,
-            forceMoveTo = false
-        )
-    }
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(width = strokePx)
-    )
 }
 
 private const val FAST_SCROLLER_THRESHOLD = 50
