@@ -13,6 +13,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 private val Context.sideBDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "side_b_preferences"
@@ -30,6 +33,7 @@ data class LibraryPreferences(
     val allowedFolders: Set<String> = emptySet(),
     val favoriteTrackKeys: Set<String> = emptySet(),
     val hiddenTrackKeys: Set<String> = emptySet(),
+    val playlists: List<Playlist> = emptyList(),
     val showShortTracks: Boolean = false,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val playbackSnapshot: PlaybackSnapshot = PlaybackSnapshot()
@@ -44,6 +48,7 @@ class PreferencesRepository(context: Context) {
         val ALLOWED_FOLDERS = stringSetPreferencesKey("allowed_folders")
         val FAVORITE_TRACK_KEYS = stringSetPreferencesKey("favorite_track_keys")
         val HIDDEN_TRACK_KEYS = stringSetPreferencesKey("hidden_track_keys")
+        val CUSTOM_PLAYLISTS_JSON = stringPreferencesKey("custom_playlists_json")
         val SHOW_SHORT_TRACKS = booleanPreferencesKey("show_short_tracks")
         val SORT_OPTION = stringPreferencesKey("sort_option")
         val LAST_TRACK_KEY = stringPreferencesKey("last_track_key")
@@ -58,6 +63,7 @@ class PreferencesRepository(context: Context) {
             allowedFolders = prefs[Keys.ALLOWED_FOLDERS].orEmpty(),
             favoriteTrackKeys = prefs[Keys.FAVORITE_TRACK_KEYS].orEmpty(),
             hiddenTrackKeys = prefs[Keys.HIDDEN_TRACK_KEYS].orEmpty(),
+            playlists = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON]),
             showShortTracks = prefs[Keys.SHOW_SHORT_TRACKS] ?: false,
             sortOption = TrackSortOption.fromName(prefs[Keys.SORT_OPTION]),
             playbackSnapshot = PlaybackSnapshot(
@@ -120,6 +126,102 @@ class PreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun createPlaylist(
+        name: String,
+        initialTrackKeys: List<String> = emptyList()
+    ): Playlist? {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return null
+        val uniqueKeys = initialTrackKeys.filter { it.isNotBlank() }.distinct()
+        val created = Playlist(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            trackKeys = uniqueKeys,
+            createdAtMs = System.currentTimeMillis()
+        )
+        updatePlaylists { current -> listOf(created) + current }
+        return created
+    }
+
+    suspend fun renamePlaylist(playlistId: String, newName: String) {
+        val cleanName = newName.trim()
+        if (playlistId.isBlank() || cleanName.isEmpty()) return
+        updatePlaylists { current ->
+            current.map { playlist ->
+                if (playlist.id == playlistId) playlist.copy(name = cleanName) else playlist
+            }
+        }
+    }
+
+    suspend fun deletePlaylist(playlistId: String) {
+        if (playlistId.isBlank()) return
+        updatePlaylists { current ->
+            current.filterNot { it.id == playlistId }
+        }
+    }
+
+    suspend fun toggleTrackInPlaylist(playlistId: String, trackKey: String): Boolean {
+        if (playlistId.isBlank() || trackKey.isBlank()) return false
+        var added = false
+        updatePlaylists { current ->
+            current.map { playlist ->
+                if (playlist.id != playlistId) {
+                    playlist
+                } else if (trackKey in playlist.trackKeys) {
+                    added = false
+                    playlist.copy(trackKeys = playlist.trackKeys.filterNot { it == trackKey })
+                } else {
+                    added = true
+                    playlist.copy(trackKeys = playlist.trackKeys + trackKey)
+                }
+            }
+        }
+        return added
+    }
+
+    suspend fun addTracksToPlaylist(playlistId: String, trackKeys: List<String>) {
+        val cleanKeys = trackKeys.filter { it.isNotBlank() }.distinct()
+        if (playlistId.isBlank() || cleanKeys.isEmpty()) return
+        updatePlaylists { current ->
+            current.map { playlist ->
+                if (playlist.id != playlistId) {
+                    playlist
+                } else {
+                    val existing = playlist.trackKeys.toSet()
+                    val toAppend = cleanKeys.filterNot { it in existing }
+                    playlist.copy(trackKeys = playlist.trackKeys + toAppend)
+                }
+            }
+        }
+    }
+
+    suspend fun removeTrackFromPlaylist(playlistId: String, trackKey: String) {
+        if (playlistId.isBlank() || trackKey.isBlank()) return
+        updatePlaylists { current ->
+            current.map { playlist ->
+                if (playlist.id != playlistId) {
+                    playlist
+                } else {
+                    playlist.copy(trackKeys = playlist.trackKeys.filterNot { it == trackKey })
+                }
+            }
+        }
+    }
+
+    suspend fun reorderPlaylistTracks(playlistId: String, orderedTrackKeys: List<String>) {
+        if (playlistId.isBlank()) return
+        val cleanOrdered = orderedTrackKeys.filter { it.isNotBlank() }.distinct()
+        updatePlaylists { current ->
+            current.map { playlist ->
+                if (playlist.id != playlistId) {
+                    playlist
+                } else {
+                    playlist.copy(trackKeys = cleanOrdered)
+                }
+            }
+        }
+    }
+
     suspend fun setShowShortTracks(show: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.SHOW_SHORT_TRACKS] = show
@@ -152,5 +254,63 @@ class PreferencesRepository(context: Context) {
             }
             prefs[Keys.LAST_REPEAT_MODE] = repeatMode
         }
+    }
+
+    private suspend fun updatePlaylists(transform: (List<Playlist>) -> List<Playlist>) {
+        dataStore.edit { prefs ->
+            val current = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON])
+            val updated = transform(current)
+            prefs[Keys.CUSTOM_PLAYLISTS_JSON] = encodePlaylists(updated)
+        }
+    }
+
+    private fun decodePlaylists(raw: String?): List<Playlist> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    if (id.isEmpty() || name.isEmpty()) continue
+                    val keysArray = obj.optJSONArray("trackKeys")
+                    val keys = buildList {
+                        if (keysArray != null) {
+                            for (j in 0 until keysArray.length()) {
+                                val key = keysArray.optString(j)
+                                if (key.isNotBlank() && key !in this) {
+                                    add(key)
+                                }
+                            }
+                        }
+                    }
+                    add(
+                        Playlist(
+                            id = id,
+                            name = name,
+                            trackKeys = keys,
+                            createdAtMs = obj.optLong("createdAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodePlaylists(playlists: List<Playlist>): String {
+        val array = JSONArray()
+        playlists.forEach { playlist ->
+            val keysArray = JSONArray()
+            playlist.trackKeys.forEach { keysArray.put(it) }
+            val obj = JSONObject().apply {
+                put("id", playlist.id)
+                put("name", playlist.name)
+                put("trackKeys", keysArray)
+                put("createdAtMs", playlist.createdAtMs)
+            }
+            array.put(obj)
+        }
+        return array.toString()
     }
 }
