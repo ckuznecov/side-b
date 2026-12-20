@@ -253,7 +253,6 @@ fun QueueSheet(
                                 state = dismissState,
                                 enableDismissFromStartToEnd = false,
                                 enableDismissFromEndToStart = draggedUid == null,
-                                gesturesEnabled = draggedUid == null,
                                 modifier = itemModifier,
                                 backgroundContent = {
                                     Box(
