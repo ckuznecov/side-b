@@ -61,6 +61,8 @@ data class PlaybackUiState(
     val currentAlbum: String = "",
     val currentAlbumId: Long = 0L,
     val currentTrackUri: Uri? = null,
+    val currentFolderPath: String = "",
+    val currentSizeBytes: Long = 0L,
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -260,6 +262,59 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         startShuffledQueue(controller, tracks, queueSourceId)
     }
 
+    fun playNext(track: Track) {
+        val controller = mediaController
+        if (controller == null) {
+            pendingPlayRequest = PendingPlayRequest(
+                tracks = listOf(track),
+                startIndex = 0,
+                queueSourceId = "single_next",
+                enableShuffle = false
+            )
+            return
+        }
+
+        if (controller.mediaItemCount == 0) {
+            startOrderedQueue(controller, listOf(track), 0, "single_next")
+            return
+        }
+
+        val mediaItem = track.toMediaItem()
+        val insertIndex = (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
+        controller.addMediaItem(insertIndex, mediaItem)
+        if (isQueueShuffled && originalUnshuffledItems.isNotEmpty()) {
+            originalUnshuffledItems = originalUnshuffledItems + mediaItem
+        }
+        activeQueueTrackIds = extractMediaItems(controller).mapNotNull { it.mediaId.toLongOrNull() }
+        syncStateFromPlayer(controller, refreshQueue = true)
+    }
+
+    fun addToQueueEnd(track: Track) {
+        val controller = mediaController
+        if (controller == null) {
+            pendingPlayRequest = PendingPlayRequest(
+                tracks = listOf(track),
+                startIndex = 0,
+                queueSourceId = "single_end",
+                enableShuffle = false
+            )
+            return
+        }
+
+        if (controller.mediaItemCount == 0) {
+            startOrderedQueue(controller, listOf(track), 0, "single_end")
+            return
+        }
+
+        val mediaItem = track.toMediaItem()
+        controller.addMediaItem(mediaItem)
+        if (isQueueShuffled && originalUnshuffledItems.isNotEmpty()) {
+            originalUnshuffledItems = originalUnshuffledItems + mediaItem
+        }
+        activeQueueTrackIds = extractMediaItems(controller).mapNotNull { it.mediaId.toLongOrNull() }
+        syncStateFromPlayer(controller, refreshQueue = true)
+    }
+
     private fun startOrderedQueue(
         controller: MediaController,
         tracks: List<Track>,
@@ -356,7 +411,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             controller.play()
             syncStateFromPlayer(controller, refreshQueue = false)
 
-            // Догружаем хвост после стартового батча
             var tailOffset = initialEnd
             while (tailOffset < mediaItems.size && currentCoroutineContext().isActive) {
                 yield()
@@ -365,7 +419,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 tailOffset = nextEnd
             }
 
-            // Догружаем элементы перед startIndex в исходном порядке без прерывания текущего трека
             var headOffset = 0
             while (headOffset < safeStart && currentCoroutineContext().isActive) {
                 yield()
@@ -446,7 +499,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = mediaController ?: return
         if (controller.mediaItemCount <= 1 || isBatchLoadingQueue) return
 
-        // Всегда держим встроенный shuffle ExoPlayer выключенным, чтобы QueueSheet совпадал с реальным порядком
         controller.shuffleModeEnabled = false
 
         val currentIndex = controller.currentMediaItemIndex
@@ -532,7 +584,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             controller.removeMediaItems(0, currentIndex)
         }
 
-        // Добавляем элементы после текущего трека (сейчас он стоит в индексе 0)
         var afterOffset = 0
         while (afterOffset < afterItems.size && currentCoroutineContext().isActive) {
             if (afterOffset > 0) yield()
@@ -541,7 +592,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             afterOffset = end
         }
 
-        // Добавляем элементы перед текущим треком в их исходном порядке
         var beforeOffset = 0
         while (beforeOffset < beforeItems.size && currentCoroutineContext().isActive) {
             if (beforeOffset > 0) yield()
@@ -711,6 +761,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val trackUri = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val albumId = extras?.getLong(EXTRA_ALBUM_ID, 0L) ?: 0L
         val fallbackDuration = extras?.getLong(EXTRA_DURATION_MS, 0L) ?: 0L
+        val folderPath = extras?.getString(EXTRA_FOLDER_PATH).orEmpty()
+        val sizeBytes = extras?.getLong(EXTRA_SIZE_BYTES, 0L) ?: 0L
 
         val rawDuration = player.duration
         val durationMs = if (rawDuration != C.TIME_UNSET && rawDuration > 0L) {
@@ -731,6 +783,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             currentAlbum = metadata?.albumTitle?.toString().orEmpty(),
             currentAlbumId = albumId,
             currentTrackUri = trackUri,
+            currentFolderPath = folderPath,
+            currentSizeBytes = sizeBytes,
             isPlaying = isPlaying,
             positionMs = positionMs,
             durationMs = durationMs,
@@ -814,6 +868,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             putLong(EXTRA_ALBUM_ID, albumId)
             putString(EXTRA_CONTENT_URI, contentUri.toString())
             putLong(EXTRA_DURATION_MS, durationMs)
+            putString(EXTRA_FOLDER_PATH, folderPath)
+            putLong(EXTRA_SIZE_BYTES, sizeBytes)
         }
 
         val albumArtUri = if (albumId > 0L) {
@@ -855,6 +911,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private const val EXTRA_ALBUM_ID = "sideb_album_id"
         private const val EXTRA_CONTENT_URI = "sideb_content_uri"
         private const val EXTRA_DURATION_MS = "sideb_duration_ms"
+        private const val EXTRA_FOLDER_PATH = "sideb_folder_path"
+        private const val EXTRA_SIZE_BYTES = "sideb_size_bytes"
         private const val QUEUE_BATCH_SIZE = 200
         private const val PLAY_DEBOUNCE_MS = 280L
         private const val MAX_CONSECUTIVE_ERRORS = 3
