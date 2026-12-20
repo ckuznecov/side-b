@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.data.AudioFolder
 import app.sideb.player.data.MediaStoreScanner
+import app.sideb.player.data.PlaylistSummary
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackSortOption
@@ -28,10 +29,10 @@ import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Locale
 
-enum class LibraryTab(val label: String) {
-    TRACKS("Треки"),
-    FOLDERS("Папки"),
-    FAVORITES("Избранное")
+enum class LibraryTab {
+    TRACKS,
+    FOLDERS,
+    PLAYLISTS
 }
 
 data class LibraryUiState(
@@ -43,6 +44,7 @@ data class LibraryUiState(
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
+    val playlists: List<PlaylistSummary> = emptyList(),
     val visibleFolders: List<AudioFolder> = emptyList(),
     val allFolders: List<AudioFolder> = emptyList(),
     val whitelistConfigured: Boolean = false,
@@ -55,6 +57,10 @@ data class LibraryUiState(
     val openedFolderPath: String? = null,
     val openedFolderName: String? = null,
     val openedFolderTracks: List<Track> = emptyList(),
+    val openedPlaylistId: String? = null,
+    val openedPlaylistName: String? = null,
+    val isOpenedPlaylistFavorites: Boolean = false,
+    val openedPlaylistTracks: List<Track> = emptyList(),
     val isSearchActive: Boolean = false,
     val searchQuery: String = "",
     val searchResults: List<Track> = emptyList()
@@ -72,6 +78,7 @@ private data class ScanState(
 private data class LibraryControlsState(
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
     val openedFolderPath: String? = null,
+    val openedPlaylistId: String? = null,
     val isSearchActive: Boolean = false,
     val searchQuery: String = ""
 )
@@ -85,6 +92,7 @@ private data class CachedLibraryData(
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
+    val playlists: List<PlaylistSummary> = emptyList(),
     val visibleFolders: List<AudioFolder> = emptyList(),
     val allFolders: List<AudioFolder> = emptyList(),
     val whitelistConfigured: Boolean = false,
@@ -143,6 +151,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val visibleFolders = buildSortedFolders(filteredTracks)
         val favoriteTracks = sortedVisibleTracks.filter { it.stableKey in prefs.favoriteTrackKeys }
 
+        val tracksByKey = sortedVisibleTracks.associateBy { it.stableKey }
+        val playlistSummaries = prefs.playlists.map { playlist ->
+            val resolvedTracks = playlist.trackKeys.mapNotNull { key -> tracksByKey[key] }
+            PlaylistSummary(
+                playlist = playlist,
+                tracks = resolvedTracks
+            )
+        }
+
         CachedLibraryData(
             hasAudioPermission = scan.hasAudioPermission,
             isScanning = scan.isScanning,
@@ -152,6 +169,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             totalTracksOnDevice = activeTracks.size,
             visibleTracks = sortedVisibleTracks,
             favoriteTracks = favoriteTracks,
+            playlists = playlistSummaries,
             visibleFolders = visibleFolders,
             allFolders = allFolders,
             whitelistConfigured = prefs.whitelistConfigured,
@@ -179,6 +197,23 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             emptyList()
         }
 
+        val isOpenedFavorites = controls.openedPlaylistId == FAVORITES_PLAYLIST_ID
+        val openedPlaylistSummary = if (!isOpenedFavorites && controls.openedPlaylistId != null) {
+            cached.playlists.firstOrNull { it.id == controls.openedPlaylistId }
+        } else {
+            null
+        }
+        val validOpenedPlaylistId = when {
+            isOpenedFavorites -> FAVORITES_PLAYLIST_ID
+            openedPlaylistSummary != null -> openedPlaylistSummary.id
+            else -> null
+        }
+        val openedPlaylistTracks = when {
+            isOpenedFavorites -> cached.favoriteTracks
+            openedPlaylistSummary != null -> openedPlaylistSummary.tracks
+            else -> emptyList()
+        }
+
         val query = controls.searchQuery.trim()
         val searchResults = if (controls.isSearchActive && query.isNotEmpty()) {
             cached.visibleTracks.filter { track ->
@@ -200,6 +235,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             totalTracksOnDevice = cached.totalTracksOnDevice,
             visibleTracks = cached.visibleTracks,
             favoriteTracks = cached.favoriteTracks,
+            playlists = cached.playlists,
             visibleFolders = cached.visibleFolders,
             allFolders = cached.allFolders,
             whitelistConfigured = cached.whitelistConfigured,
@@ -212,6 +248,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             openedFolderPath = validOpenedFolder,
             openedFolderName = openedFolderName,
             openedFolderTracks = openedFolderTracks,
+            openedPlaylistId = validOpenedPlaylistId,
+            openedPlaylistName = openedPlaylistSummary?.name,
+            isOpenedPlaylistFavorites = isOpenedFavorites,
+            openedPlaylistTracks = openedPlaylistTracks,
             isSearchActive = controls.isSearchActive,
             searchQuery = controls.searchQuery,
             searchResults = searchResults
@@ -328,9 +368,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun selectTab(tab: LibraryTab) {
         _controlsState.update { current ->
             val keepFolder = tab == LibraryTab.FOLDERS && current.selectedTab != LibraryTab.FOLDERS
+            val keepPlaylist = tab == LibraryTab.PLAYLISTS && current.selectedTab != LibraryTab.PLAYLISTS
             current.copy(
                 selectedTab = tab,
                 openedFolderPath = if (keepFolder) current.openedFolderPath else null,
+                openedPlaylistId = if (keepPlaylist) current.openedPlaylistId else null,
                 isSearchActive = false,
                 searchQuery = ""
             )
@@ -360,6 +402,28 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun closeFolder() {
         _controlsState.update { it.copy(openedFolderPath = null) }
+    }
+
+    fun openFavoritesPlaylist() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.PLAYLISTS,
+                openedPlaylistId = FAVORITES_PLAYLIST_ID
+            )
+        }
+    }
+
+    fun openPlaylist(playlistId: String) {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.PLAYLISTS,
+                openedPlaylistId = playlistId
+            )
+        }
+    }
+
+    fun closePlaylist() {
+        _controlsState.update { it.copy(openedPlaylistId = null) }
     }
 
     fun setSearchActive(active: Boolean) {
@@ -444,6 +508,87 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun createPlaylist(
+        name: String,
+        initialTrackKey: String? = null,
+        onCreated: ((String) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            val initialKeys = if (initialTrackKey.isNullOrBlank()) emptyList() else listOf(initialTrackKey)
+            val created = preferences.createPlaylist(name, initialKeys)
+            if (created != null) {
+                onCreated?.invoke(created.name)
+            }
+        }
+    }
+
+    fun renamePlaylist(playlistId: String, newName: String) {
+        viewModelScope.launch {
+            preferences.renamePlaylist(playlistId, newName)
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        if (_controlsState.value.openedPlaylistId == playlistId) {
+            _controlsState.update { it.copy(openedPlaylistId = null) }
+        }
+        viewModelScope.launch {
+            preferences.deletePlaylist(playlistId)
+        }
+    }
+
+    fun toggleTrackInPlaylist(
+        playlistId: String,
+        trackKey: String,
+        onResult: ((Boolean) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            val added = preferences.toggleTrackInPlaylist(playlistId, trackKey)
+            onResult?.invoke(added)
+        }
+    }
+
+    fun addTracksToPlaylist(playlistId: String, trackKeys: List<String>) {
+        viewModelScope.launch {
+            preferences.addTracksToPlaylist(playlistId, trackKeys)
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: String, trackKey: String) {
+        viewModelScope.launch {
+            preferences.removeTrackFromPlaylist(playlistId, trackKey)
+        }
+    }
+
+    fun restoreTrackToPlaylist(playlistId: String, trackKey: String, visibleIndex: Int) {
+        val summary = uiState.value.playlists.firstOrNull { it.id == playlistId } ?: return
+        val visibleKeys = summary.tracks.map { it.stableKey }.filterNot { it == trackKey }.toMutableList()
+        val insertIndex = visibleIndex.coerceIn(0, visibleKeys.size)
+        visibleKeys.add(insertIndex, trackKey)
+
+        val visibleSet = visibleKeys.toSet()
+        val preservedHiddenKeys = summary.playlist.trackKeys.filterNot { it in visibleSet }
+        viewModelScope.launch {
+            preferences.reorderPlaylistTracks(playlistId, visibleKeys + preservedHiddenKeys)
+        }
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val summary = uiState.value.playlists.firstOrNull { it.id == playlistId } ?: return
+        val visibleKeys = summary.tracks.map { it.stableKey }.toMutableList()
+        if (fromIndex !in visibleKeys.indices || toIndex !in visibleKeys.indices || fromIndex == toIndex) {
+            return
+        }
+        val moved = visibleKeys.removeAt(fromIndex)
+        visibleKeys.add(toIndex, moved)
+
+        val visibleSet = visibleKeys.toSet()
+        val preservedHiddenKeys = summary.playlist.trackKeys.filterNot { it in visibleSet }
+        viewModelScope.launch {
+            preferences.reorderPlaylistTracks(playlistId, visibleKeys + preservedHiddenKeys)
+        }
+    }
+
     override fun onCleared() {
         debounceScanJob?.cancel()
         unregisterObserverIfNeeded()
@@ -489,6 +634,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     companion object {
+        const val FAVORITES_PLAYLIST_ID = "__sideb_favorites__"
         private const val RESUME_RESCAN_COOLDOWN_MS = 3_000L
     }
 }
