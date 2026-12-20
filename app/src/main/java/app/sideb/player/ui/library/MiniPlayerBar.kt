@@ -3,6 +3,7 @@ package app.sideb.player.ui.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,11 +28,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +58,7 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    var accumulatedDrag by remember { mutableFloatStateOf(0f) }
 
     Column(
         modifier = modifier
@@ -61,9 +67,27 @@ fun MiniPlayerBar(
             .clip(RoundedCornerShape(20.dp))
             .background(SideBColors.SurfaceElevated)
             .border(1.dp, SideBColors.Outline, RoundedCornerShape(20.dp))
-            .clickable(onClick = onOpenNowPlaying)
+            .pointerInput(onOpenNowPlaying) {
+                detectVerticalDragGestures(
+                    onDragStart = { accumulatedDrag = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        accumulatedDrag += dragAmount
+                    },
+                    onDragEnd = {
+                        if (accumulatedDrag < -44f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenNowPlaying()
+                        }
+                        accumulatedDrag = 0f
+                    },
+                    onDragCancel = { accumulatedDrag = 0f }
+                )
+            }
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenNowPlaying()
+            }
     ) {
-        // Тонкая янтарная линия прогресса по верхнему краю мини-плеера
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -84,7 +108,6 @@ fun MiniPlayerBar(
                 .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Обложка
             Box(
                 modifier = Modifier
                     .size(46.dp)
@@ -115,7 +138,6 @@ fun MiniPlayerBar(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Название и исполнитель
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = state.currentTitle.ifEmpty { "Без названия" },
@@ -135,7 +157,6 @@ fun MiniPlayerBar(
 
             Spacer(modifier = Modifier.width(4.dp))
 
-            // Кнопки управления
             IconButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
