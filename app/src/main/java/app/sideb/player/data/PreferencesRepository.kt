@@ -73,6 +73,10 @@ class PreferencesRepository(context: Context) {
         return preferencesFlow.first().playbackSnapshot
     }
 
+    suspend fun readShowShortTracks(): Boolean {
+        return preferencesFlow.first().showShortTracks
+    }
+
     suspend fun saveAllowedFolders(folders: Set<String>) {
         dataStore.edit { prefs ->
             prefs[Keys.WHITELIST_CONFIGURED] = true
