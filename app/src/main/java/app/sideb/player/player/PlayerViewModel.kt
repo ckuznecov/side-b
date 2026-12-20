@@ -5,27 +5,37 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.sideb.player.data.Track
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import java.util.concurrent.atomic.AtomicLong
 
 data class QueueItem(
+    val uid: Long,
     val index: Int,
     val trackId: Long,
     val title: String,
@@ -33,6 +43,13 @@ data class QueueItem(
     val albumId: Long,
     val trackUri: Uri?,
     val durationMs: Long
+)
+
+data class RemovedQueueEntry(
+    val index: Int,
+    val mediaItem: MediaItem,
+    val title: String,
+    val uid: Long
 )
 
 data class PlaybackUiState(
@@ -68,6 +85,7 @@ data class PlaybackUiState(
 private data class PendingPlayRequest(
     val tracks: List<Track>,
     val startIndex: Int,
+    val queueSourceId: String,
     val enableShuffle: Boolean
 )
 
@@ -76,19 +94,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
+    private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
+
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var progressTickerJob: Job? = null
+    private var queueLoadJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
 
-    private val playerListener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) {
-            val shouldRefreshQueue = events.containsAny(
-                Player.EVENT_TIMELINE_CHANGED,
-                Player.EVENT_MEDIA_ITEM_TRANSITION,
-                Player.EVENT_MEDIA_METADATA_CHANGED
-            ) || _uiState.value.queue.size != player.mediaItemCount
+    private var isBatchLoadingQueue = false
+    private var isQueueShuffled = false
+    private var originalUnshuffledItems: List<MediaItem> = emptyList()
+    private var activeQueueSourceId: String? = null
+    private var activeQueueTrackIds: List<Long> = emptyList()
+    private var lastPlayTriggerElapsedMs = 0L
+    private var consecutiveErrorCount = 0
 
+    private val uidGenerator = AtomicLong(1L)
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) {
+                consecutiveErrorCount = 0
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                consecutiveErrorCount = 0
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            handlePlaybackError(error)
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            val shouldRefreshQueue = !isBatchLoadingQueue &&
+                events.contains(Player.EVENT_TIMELINE_CHANGED)
             syncStateFromPlayer(player, refreshQueue = shouldRefreshQueue)
         }
     }
@@ -111,6 +155,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             {
                 val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
                 mediaController = controller
+                if (controller.shuffleModeEnabled) {
+                    controller.shuffleModeEnabled = false
+                }
                 controller.addListener(playerListener)
                 syncStateFromPlayer(controller, refreshQueue = true)
 
@@ -118,54 +165,219 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (pending != null) {
                     pendingPlayRequest = null
                     if (pending.enableShuffle) {
-                        controller.shuffleModeEnabled = true
+                        startShuffledQueue(controller, pending.tracks, pending.queueSourceId)
+                    } else {
+                        startOrderedQueue(
+                            controller = controller,
+                            tracks = pending.tracks,
+                            startIndex = pending.startIndex,
+                            queueSourceId = pending.queueSourceId
+                        )
                     }
-                    startQueue(controller, pending.tracks, pending.startIndex)
                 }
             },
             ContextCompat.getMainExecutor(context)
         )
     }
 
-    fun playTracks(tracks: List<Track>, startIndex: Int) {
+    fun playTracks(
+        tracks: List<Track>,
+        startIndex: Int,
+        queueSourceId: String = "default"
+    ) {
         if (tracks.isEmpty()) return
+        if (!allowPlayTrigger()) return
+
         val safeIndex = startIndex.coerceIn(tracks.indices)
         val controller = mediaController
-
         if (controller == null) {
-            pendingPlayRequest = PendingPlayRequest(tracks, safeIndex, enableShuffle = false)
+            pendingPlayRequest = PendingPlayRequest(
+                tracks = tracks,
+                startIndex = safeIndex,
+                queueSourceId = queueSourceId,
+                enableShuffle = false
+            )
             return
         }
 
         val targetTrack = tracks[safeIndex]
-        if (_uiState.value.currentTrackId == targetTrack.id && controller.mediaItemCount > 0) {
-            togglePlayPause()
-            return
+        val requestedIds = tracks.map { it.id }
+        val isSameOrderedContext = !isBatchLoadingQueue &&
+            !isQueueShuffled &&
+            activeQueueSourceId == queueSourceId &&
+            activeQueueTrackIds == requestedIds &&
+            controller.mediaItemCount == tracks.size
+
+        if (isSameOrderedContext && controller.mediaItemCount > 0) {
+            if (_uiState.value.currentTrackId == targetTrack.id &&
+                controller.currentMediaItemIndex == safeIndex
+            ) {
+                togglePlayPause()
+                return
+            }
+
+            if (safeIndex in 0 until controller.mediaItemCount &&
+                controller.getMediaItemAt(safeIndex).mediaId == targetTrack.id.toString()
+            ) {
+                consecutiveErrorCount = 0
+                controller.seekToDefaultPosition(safeIndex)
+                if (controller.playbackState == Player.STATE_IDLE) {
+                    controller.prepare()
+                }
+                controller.play()
+                syncStateFromPlayer(controller, refreshQueue = false)
+                return
+            }
         }
 
-        startQueue(controller, tracks, safeIndex)
+        startOrderedQueue(
+            controller = controller,
+            tracks = tracks,
+            startIndex = safeIndex,
+            queueSourceId = queueSourceId
+        )
     }
 
-    fun playShuffled(tracks: List<Track>) {
+    fun playShuffled(
+        tracks: List<Track>,
+        queueSourceId: String = "default"
+    ) {
         if (tracks.isEmpty()) return
-        val startIndex = tracks.indices.random()
-        val controller = mediaController
+        if (!allowPlayTrigger()) return
 
+        val controller = mediaController
         if (controller == null) {
-            pendingPlayRequest = PendingPlayRequest(tracks, startIndex, enableShuffle = true)
+            pendingPlayRequest = PendingPlayRequest(
+                tracks = tracks,
+                startIndex = 0,
+                queueSourceId = queueSourceId,
+                enableShuffle = true
+            )
             return
         }
 
-        controller.shuffleModeEnabled = true
-        startQueue(controller, tracks, startIndex)
+        startShuffledQueue(controller, tracks, queueSourceId)
     }
 
-    private fun startQueue(controller: MediaController, tracks: List<Track>, startIndex: Int) {
-        val mediaItems = tracks.map { it.toMediaItem() }
-        controller.setMediaItems(mediaItems, startIndex, 0L)
-        controller.prepare()
-        controller.play()
-        syncStateFromPlayer(controller, refreshQueue = true)
+    private fun startOrderedQueue(
+        controller: MediaController,
+        tracks: List<Track>,
+        startIndex: Int,
+        queueSourceId: String
+    ) {
+        consecutiveErrorCount = 0
+        controller.shuffleModeEnabled = false
+        isQueueShuffled = false
+        originalUnshuffledItems = emptyList()
+        activeQueueSourceId = queueSourceId
+        activeQueueTrackIds = tracks.map { it.id }
+
+        loadQueueInBatches(
+            controller = controller,
+            tracks = tracks,
+            startIndex = startIndex,
+            onItemsBuilt = null
+        )
+    }
+
+    private fun startShuffledQueue(
+        controller: MediaController,
+        tracks: List<Track>,
+        queueSourceId: String
+    ) {
+        consecutiveErrorCount = 0
+        controller.shuffleModeEnabled = false
+        isQueueShuffled = true
+        activeQueueSourceId = "${queueSourceId}_shuffled"
+
+        queueLoadJob?.cancel()
+        queueLoadJob = viewModelScope.launch {
+            val orderedItems = withContext(Dispatchers.Default) {
+                tracks.map { it.toMediaItem() }
+            }
+            val shuffledItems = withContext(Dispatchers.Default) {
+                orderedItems.shuffled()
+            }
+            originalUnshuffledItems = orderedItems
+            activeQueueTrackIds = shuffledItems.mapNotNull { it.mediaId.toLongOrNull() }
+
+            applyMediaItemsInBatches(
+                controller = controller,
+                mediaItems = shuffledItems,
+                startIndex = 0
+            )
+        }
+    }
+
+    private fun loadQueueInBatches(
+        controller: MediaController,
+        tracks: List<Track>,
+        startIndex: Int,
+        onItemsBuilt: ((List<MediaItem>) -> Unit)?
+    ) {
+        queueLoadJob?.cancel()
+        queueLoadJob = viewModelScope.launch {
+            val mediaItems = withContext(Dispatchers.Default) {
+                tracks.map { it.toMediaItem() }
+            }
+            onItemsBuilt?.invoke(mediaItems)
+            applyMediaItemsInBatches(
+                controller = controller,
+                mediaItems = mediaItems,
+                startIndex = startIndex
+            )
+        }
+    }
+
+    private suspend fun applyMediaItemsInBatches(
+        controller: MediaController,
+        mediaItems: List<MediaItem>,
+        startIndex: Int
+    ) {
+        if (mediaItems.isEmpty()) return
+        val safeStart = startIndex.coerceIn(mediaItems.indices)
+
+        if (mediaItems.size <= QUEUE_BATCH_SIZE) {
+            isBatchLoadingQueue = false
+            controller.setMediaItems(mediaItems, safeStart, 0L)
+            controller.prepare()
+            controller.play()
+            syncStateFromPlayer(controller, refreshQueue = true)
+            return
+        }
+
+        isBatchLoadingQueue = true
+        try {
+            val initialEnd = minOf(safeStart + QUEUE_BATCH_SIZE, mediaItems.size)
+            val initialBatch = mediaItems.subList(safeStart, initialEnd)
+            controller.setMediaItems(initialBatch, 0, 0L)
+            controller.prepare()
+            controller.play()
+            syncStateFromPlayer(controller, refreshQueue = false)
+
+            // Догружаем хвост после стартового батча
+            var tailOffset = initialEnd
+            while (tailOffset < mediaItems.size && isActive) {
+                yield()
+                val nextEnd = minOf(tailOffset + QUEUE_BATCH_SIZE, mediaItems.size)
+                controller.addMediaItems(mediaItems.subList(tailOffset, nextEnd))
+                tailOffset = nextEnd
+            }
+
+            // Догружаем элементы перед startIndex в исходном порядке без прерывания текущего трека
+            var headOffset = 0
+            while (headOffset < safeStart && isActive) {
+                yield()
+                val nextEnd = minOf(headOffset + QUEUE_BATCH_SIZE, safeStart)
+                controller.addMediaItems(headOffset, mediaItems.subList(headOffset, nextEnd))
+                headOffset = nextEnd
+            }
+        } finally {
+            isBatchLoadingQueue = false
+            if (mediaController === controller) {
+                syncStateFromPlayer(controller, refreshQueue = true)
+            }
+        }
     }
 
     fun togglePlayPause() {
@@ -173,8 +385,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (controller.isPlaying) {
             controller.pause()
         } else {
-            if (controller.playbackState == Player.STATE_ENDED && controller.mediaItemCount > 0) {
-                controller.seekTo(0L)
+            if (controller.mediaItemCount == 0) return
+            consecutiveErrorCount = 0
+            when (controller.playbackState) {
+                Player.STATE_IDLE -> {
+                    controller.prepare()
+                }
+                Player.STATE_ENDED -> {
+                    controller.seekTo(0L)
+                }
             }
             controller.play()
         }
@@ -183,7 +402,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun skipToNext() {
         val controller = mediaController ?: return
         if (controller.hasNextMediaItem()) {
+            consecutiveErrorCount = 0
             controller.seekToNext()
+            if (controller.playbackState == Player.STATE_IDLE) {
+                controller.prepare()
+            }
             if (!controller.isPlaying) {
                 controller.play()
             }
@@ -192,19 +415,139 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun skipToPrevious() {
         val controller = mediaController ?: return
+        consecutiveErrorCount = 0
         controller.seekToPrevious()
+        if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
+            controller.prepare()
+        }
     }
 
     fun seekTo(positionMs: Long) {
         val controller = mediaController ?: return
-        val clamped = positionMs.coerceAtLeast(0L)
+        val rawDuration = controller.duration
+        val maxDuration = if (rawDuration != C.TIME_UNSET && rawDuration > 0L) {
+            rawDuration
+        } else {
+            _uiState.value.durationMs
+        }.coerceAtLeast(0L)
+
+        val clamped = positionMs.coerceIn(0L, maxDuration)
         controller.seekTo(clamped)
-        _uiState.update { it.copy(positionMs = clamped) }
+        _uiState.update { state ->
+            state.copy(
+                positionMs = clamped,
+                hasPrevious = controller.hasPreviousMediaItem() || clamped > PREVIOUS_THRESHOLD_MS
+            )
+        }
     }
 
     fun toggleShuffle() {
         val controller = mediaController ?: return
-        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+        if (controller.mediaItemCount <= 1 || isBatchLoadingQueue) return
+
+        // Всегда держим встроенный shuffle ExoPlayer выключенным, чтобы QueueSheet совпадал с реальным порядком
+        controller.shuffleModeEnabled = false
+
+        val currentIndex = controller.currentMediaItemIndex
+        if (currentIndex !in 0 until controller.mediaItemCount) return
+        val currentItem = controller.getMediaItemAt(currentIndex)
+        val currentUid = extractItemUid(currentItem, currentIndex)
+
+        if (!isQueueShuffled) {
+            val snapshot = extractMediaItems(controller)
+            originalUnshuffledItems = snapshot
+            val remaining = snapshot.filterIndexed { idx, _ -> idx != currentIndex }.shuffled()
+
+            queueLoadJob?.cancel()
+            queueLoadJob = viewModelScope.launch {
+                isBatchLoadingQueue = true
+                try {
+                    replaceSurroundingItems(
+                        controller = controller,
+                        currentIndex = currentIndex,
+                        beforeItems = emptyList(),
+                        afterItems = remaining
+                    )
+                    isQueueShuffled = true
+                    activeQueueTrackIds = listOf(currentItem).plus(remaining)
+                        .mapNotNull { it.mediaId.toLongOrNull() }
+                } finally {
+                    isBatchLoadingQueue = false
+                    if (mediaController === controller) {
+                        syncStateFromPlayer(controller, refreshQueue = true)
+                    }
+                }
+            }
+        } else {
+            val baseList = originalUnshuffledItems.ifEmpty { extractMediaItems(controller) }
+            val restoreIndex = baseList.indexOfFirst { item ->
+                extractItemUid(item, -1) == currentUid
+            }.takeIf { it >= 0 }
+                ?: baseList.indexOfFirst { it.mediaId == currentItem.mediaId }.takeIf { it >= 0 }
+                ?: 0
+
+            val beforeItems = baseList.subList(0, restoreIndex)
+            val afterItems = if (restoreIndex + 1 < baseList.size) {
+                baseList.subList(restoreIndex + 1, baseList.size)
+            } else {
+                emptyList()
+            }
+
+            queueLoadJob?.cancel()
+            queueLoadJob = viewModelScope.launch {
+                isBatchLoadingQueue = true
+                try {
+                    replaceSurroundingItems(
+                        controller = controller,
+                        currentIndex = currentIndex,
+                        beforeItems = beforeItems,
+                        afterItems = afterItems
+                    )
+                    isQueueShuffled = false
+                    originalUnshuffledItems = emptyList()
+                    activeQueueTrackIds = extractMediaItems(controller)
+                        .mapNotNull { it.mediaId.toLongOrNull() }
+                } finally {
+                    isBatchLoadingQueue = false
+                    if (mediaController === controller) {
+                        syncStateFromPlayer(controller, refreshQueue = true)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun replaceSurroundingItems(
+        controller: MediaController,
+        currentIndex: Int,
+        beforeItems: List<MediaItem>,
+        afterItems: List<MediaItem>
+    ) {
+        val count = controller.mediaItemCount
+        if (currentIndex + 1 < count) {
+            controller.removeMediaItems(currentIndex + 1, count)
+        }
+        if (currentIndex > 0) {
+            controller.removeMediaItems(0, currentIndex)
+        }
+
+        // Добавляем элементы после текущего трека (сейчас он стоит в индексе 0)
+        var afterOffset = 0
+        while (afterOffset < afterItems.size && isActive) {
+            if (afterOffset > 0) yield()
+            val end = minOf(afterOffset + QUEUE_BATCH_SIZE, afterItems.size)
+            controller.addMediaItems(afterItems.subList(afterOffset, end))
+            afterOffset = end
+        }
+
+        // Добавляем элементы перед текущим треком в их исходном порядке
+        var beforeOffset = 0
+        while (beforeOffset < beforeItems.size && isActive) {
+            if (beforeOffset > 0) yield()
+            val end = minOf(beforeOffset + QUEUE_BATCH_SIZE, beforeItems.size)
+            controller.addMediaItems(beforeOffset, beforeItems.subList(beforeOffset, end))
+            beforeOffset = end
+        }
     }
 
     fun cycleRepeatMode() {
@@ -216,24 +559,68 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun refreshQueue() {
+        val controller = mediaController ?: return
+        syncStateFromPlayer(controller, refreshQueue = true)
+    }
+
     fun playQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index !in 0 until controller.mediaItemCount) return
+        consecutiveErrorCount = 0
         if (index == controller.currentMediaItemIndex) {
+            if (controller.playbackState == Player.STATE_IDLE) {
+                controller.prepare()
+            }
             if (!controller.isPlaying) {
                 controller.play()
             }
             return
         }
         controller.seekToDefaultPosition(index)
+        if (controller.playbackState == Player.STATE_IDLE) {
+            controller.prepare()
+        }
         controller.play()
         syncStateFromPlayer(controller, refreshQueue = false)
     }
 
-    fun removeFromQueue(index: Int) {
-        val controller = mediaController ?: return
-        if (index !in 0 until controller.mediaItemCount) return
+    fun removeFromQueue(index: Int): RemovedQueueEntry? {
+        val controller = mediaController ?: return null
+        if (index !in 0 until controller.mediaItemCount) return null
+
+        val item = controller.getMediaItemAt(index)
+        val uid = extractItemUid(item, index)
+        val title = item.mediaMetadata.title?.toString().orEmpty().ifEmpty { "Без названия" }
+
         controller.removeMediaItem(index)
+        if (originalUnshuffledItems.isNotEmpty()) {
+            originalUnshuffledItems = originalUnshuffledItems.filterNot { existing ->
+                extractItemUid(existing, -1) == uid
+            }
+        }
+        activeQueueTrackIds = extractMediaItems(controller).mapNotNull { it.mediaId.toLongOrNull() }
+        syncStateFromPlayer(controller, refreshQueue = true)
+
+        return RemovedQueueEntry(
+            index = index,
+            mediaItem = item,
+            title = title,
+            uid = uid
+        )
+    }
+
+    fun restoreToQueue(entry: RemovedQueueEntry) {
+        val controller = mediaController ?: return
+        val insertIndex = entry.index.coerceIn(0, controller.mediaItemCount)
+        controller.addMediaItem(insertIndex, entry.mediaItem)
+        if (isQueueShuffled && originalUnshuffledItems.isNotEmpty()) {
+            val origIndex = entry.index.coerceIn(0, originalUnshuffledItems.size)
+            originalUnshuffledItems = originalUnshuffledItems.toMutableList().apply {
+                add(origIndex, entry.mediaItem)
+            }
+        }
+        activeQueueTrackIds = extractMediaItems(controller).mapNotNull { it.mediaId.toLongOrNull() }
         syncStateFromPlayer(controller, refreshQueue = true)
     }
 
@@ -242,7 +629,75 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val count = controller.mediaItemCount
         if (fromIndex !in 0 until count || toIndex !in 0 until count || fromIndex == toIndex) return
         controller.moveMediaItem(fromIndex, toIndex)
+        activeQueueTrackIds = extractMediaItems(controller).mapNotNull { it.mediaId.toLongOrNull() }
         syncStateFromPlayer(controller, refreshQueue = true)
+    }
+
+    private fun handlePlaybackError(error: PlaybackException) {
+        val controller = mediaController ?: return
+        val currentTitle = controller.currentMediaItem?.mediaMetadata?.title
+            ?.toString()
+            ?.takeIf { it.isNotBlank() }
+            ?: _uiState.value.currentTitle.ifBlank { "Трек" }
+
+        val reason = mapErrorReason(error)
+        consecutiveErrorCount += 1
+
+        val maxSkips = minOf(MAX_CONSECUTIVE_ERRORS, (controller.mediaItemCount - 1).coerceAtLeast(0))
+        val hasDistinctNext = controller.mediaItemCount > 1 && hasDistinctNextTrack(controller)
+        val canAutoSkip = consecutiveErrorCount <= maxSkips && hasDistinctNext
+
+        if (canAutoSkip) {
+            _errorEvents.tryEmit("Пропущен «$currentTitle»: $reason")
+            controller.seekToNext()
+            controller.prepare()
+            controller.play()
+        } else {
+            val message = if (consecutiveErrorCount > MAX_CONSECUTIVE_ERRORS) {
+                "Воспроизведение остановлено: слишком много повреждённых файлов подряд"
+            } else {
+                "Не удалось воспроизвести «$currentTitle»: $reason"
+            }
+            consecutiveErrorCount = 0
+            _errorEvents.tryEmit(message)
+        }
+    }
+
+    private fun hasDistinctNextTrack(controller: MediaController): Boolean {
+        if (!controller.hasNextMediaItem()) return false
+        if (controller.repeatMode == Player.REPEAT_MODE_ONE) {
+            return controller.currentMediaItemIndex < controller.mediaItemCount - 1
+        }
+        return true
+    }
+
+    private fun mapErrorReason(error: PlaybackException): String {
+        return when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+            PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "файл недоступен или удалён"
+
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "формат не поддерживается или файл повреждён"
+
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> "ошибка аудиовыхода"
+
+            else -> "ошибка чтения аудио"
+        }
+    }
+
+    private fun allowPlayTrigger(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPlayTriggerElapsedMs < PLAY_DEBOUNCE_MS) {
+            return false
+        }
+        lastPlayTriggerElapsedMs = now
+        return true
     }
 
     private fun syncStateFromPlayer(player: Player, refreshQueue: Boolean) {
@@ -264,6 +719,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val isPlaying = player.isPlaying
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
         val queue = if (refreshQueue) extractQueue(player) else _uiState.value.queue
 
         _uiState.value = PlaybackUiState(
@@ -275,11 +731,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             currentAlbumId = albumId,
             currentTrackUri = trackUri,
             isPlaying = isPlaying,
-            positionMs = player.currentPosition.coerceAtLeast(0L),
+            positionMs = positionMs,
             durationMs = durationMs,
-            hasPrevious = player.hasPreviousMediaItem() || player.currentPosition > 3_000L,
+            hasPrevious = player.hasPreviousMediaItem() || positionMs > PREVIOUS_THRESHOLD_MS,
             hasNext = player.hasNextMediaItem(),
-            shuffleEnabled = player.shuffleModeEnabled,
+            shuffleEnabled = isQueueShuffled,
             repeatMode = player.repeatMode,
             currentIndex = player.currentMediaItemIndex,
             queueSize = player.mediaItemCount,
@@ -287,6 +743,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
 
         updateProgressTicker(isPlaying)
+    }
+
+    private fun extractMediaItems(player: Player): List<MediaItem> {
+        val count = player.mediaItemCount
+        if (count == 0) return emptyList()
+        return List(count) { index -> player.getMediaItemAt(index) }
     }
 
     private fun extractQueue(player: Player): List<QueueItem> {
@@ -298,6 +760,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val extras = metadata.extras
             val uriString = extras?.getString(EXTRA_CONTENT_URI)
             QueueItem(
+                uid = extractItemUid(item, index),
                 index = index,
                 trackId = item.mediaId.toLongOrNull() ?: index.toLong(),
                 title = metadata.title?.toString().orEmpty().ifEmpty { "Без названия" },
@@ -307,6 +770,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L) ?: 0L
             )
         }
+    }
+
+    private fun extractItemUid(item: MediaItem, fallbackIndex: Int): Long {
+        val storedUid = item.mediaMetadata.extras?.getLong(EXTRA_QUEUE_UID, -1L) ?: -1L
+        if (storedUid > 0L) return storedUid
+        val mediaLong = item.mediaId.toLongOrNull() ?: fallbackIndex.toLong()
+        return (mediaLong * 31L) + fallbackIndex.toLong() + 1_000_000L
     }
 
     private fun updateProgressTicker(isPlaying: Boolean) {
@@ -323,7 +793,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             state.copy(
                                 positionMs = pos,
                                 durationMs = dur,
-                                hasPrevious = controller.hasPreviousMediaItem() || pos > 3_000L
+                                hasPrevious = controller.hasPreviousMediaItem() || pos > PREVIOUS_THRESHOLD_MS
                             )
                         }
                     }
@@ -337,7 +807,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun Track.toMediaItem(): MediaItem {
+        val uid = uidGenerator.getAndIncrement()
         val extras = Bundle().apply {
+            putLong(EXTRA_QUEUE_UID, uid)
             putLong(EXTRA_ALBUM_ID, albumId)
             putString(EXTRA_CONTENT_URI, contentUri.toString())
             putLong(EXTRA_DURATION_MS, durationMs)
@@ -368,6 +840,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        queueLoadJob?.cancel()
         progressTickerJob?.cancel()
         mediaController?.removeListener(playerListener)
         mediaController = null
@@ -377,8 +850,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        private const val EXTRA_QUEUE_UID = "sideb_queue_uid"
         private const val EXTRA_ALBUM_ID = "sideb_album_id"
         private const val EXTRA_CONTENT_URI = "sideb_content_uri"
         private const val EXTRA_DURATION_MS = "sideb_duration_ms"
+        private const val QUEUE_BATCH_SIZE = 200
+        private const val PLAY_DEBOUNCE_MS = 280L
+        private const val MAX_CONSECUTIVE_ERRORS = 3
+        private const val PREVIOUS_THRESHOLD_MS = 3_000L
     }
 }
