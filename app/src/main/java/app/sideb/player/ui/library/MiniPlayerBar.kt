@@ -21,12 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.player.PlaybackUiState
+import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -211,7 +206,7 @@ fun MiniPlayerBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MusicNote,
+                        imageVector = SideBIcons.MusicNote,
                         contentDescription = null,
                         tint = SideBColors.TextMuted,
                         modifier = Modifier.size(20.dp)
@@ -265,7 +260,7 @@ fun MiniPlayerBar(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
+                        imageVector = SideBIcons.SkipPrevious,
                         contentDescription = "Предыдущий трек",
                         tint = if (state.hasPrevious) SideBColors.TextPrimary else SideBColors.TextMuted,
                         modifier = Modifier.size(24.dp)
@@ -290,7 +285,7 @@ fun MiniPlayerBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (state.isPlaying) SideBIcons.Pause else SideBIcons.PlayArrow,
                             contentDescription = if (state.isPlaying) "Пауза" else "Воспроизвести",
                             tint = SideBColors.OnAccent,
                             modifier = Modifier.size(24.dp)
@@ -307,7 +302,7 @@ fun MiniPlayerBar(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipNext,
+                        imageVector = SideBIcons.SkipNext,
                         contentDescription = "Следующий трек",
                         tint = if (state.hasNext) SideBColors.TextPrimary else SideBColors.TextMuted,
                         modifier = Modifier.size(24.dp)
