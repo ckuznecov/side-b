@@ -5,6 +5,8 @@ import java.util.Locale
 
 data class Track(
     val id: Long,
+    val stableKey: String,
+    val displayName: String,
     val title: String,
     val artist: String,
     val album: String,
@@ -41,6 +43,21 @@ enum class TrackSortOption(
         fun fromName(name: String?): TrackSortOption {
             return entries.firstOrNull { it.name == name } ?: DATE_ADDED
         }
+    }
+}
+
+fun buildStableTrackKey(
+    folderPath: String,
+    displayName: String,
+    title: String,
+    durationMs: Long
+): String {
+    val filePart = displayName.trim().lowercase(Locale.ROOT)
+    val folderPart = folderPath.trim().lowercase(Locale.ROOT)
+    return if (filePart.isNotEmpty()) {
+        "$folderPart|$filePart"
+    } else {
+        "$folderPart|${title.trim().lowercase(Locale.ROOT)}|$durationMs"
     }
 }
 
