@@ -54,6 +54,12 @@ data class PlaybackUiState(
         }
 }
 
+private data class PendingPlayRequest(
+    val tracks: List<Track>,
+    val startIndex: Int,
+    val enableShuffle: Boolean
+)
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
@@ -62,7 +68,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var progressTickerJob: Job? = null
-    private var pendingPlayRequest: Pair<List<Track>, Int>? = null
+    private var pendingPlayRequest: PendingPlayRequest? = null
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -94,7 +100,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val pending = pendingPlayRequest
                 if (pending != null) {
                     pendingPlayRequest = null
-                    startQueue(controller, pending.first, pending.second)
+                    if (pending.enableShuffle) {
+                        controller.shuffleModeEnabled = true
+                    }
+                    startQueue(controller, pending.tracks, pending.startIndex)
                 }
             },
             ContextCompat.getMainExecutor(context)
@@ -107,7 +116,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = mediaController
 
         if (controller == null) {
-            pendingPlayRequest = tracks to safeIndex
+            pendingPlayRequest = PendingPlayRequest(tracks, safeIndex, enableShuffle = false)
             return
         }
 
@@ -118,6 +127,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         startQueue(controller, tracks, safeIndex)
+    }
+
+    fun playShuffled(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val startIndex = tracks.indices.random()
+        val controller = mediaController
+
+        if (controller == null) {
+            pendingPlayRequest = PendingPlayRequest(tracks, startIndex, enableShuffle = true)
+            return
+        }
+
+        controller.shuffleModeEnabled = true
+        startQueue(controller, tracks, startIndex)
     }
 
     private fun startQueue(controller: MediaController, tracks: List<Track>, startIndex: Int) {
