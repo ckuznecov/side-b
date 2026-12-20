@@ -31,6 +31,23 @@ data class TrackArtwork(
     val highRes: Boolean = false
 )
 
+data class Playlist(
+    val id: String,
+    val name: String,
+    val trackKeys: List<String> = emptyList(),
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+data class PlaylistSummary(
+    val playlist: Playlist,
+    val tracks: List<Track>
+) {
+    val id: String get() = playlist.id
+    val name: String get() = playlist.name
+    val trackCount: Int get() = tracks.size
+    val previewTrack: Track? get() = tracks.firstOrNull()
+}
+
 enum class TrackSortOption(
     val title: String,
     val shortLabel: String
