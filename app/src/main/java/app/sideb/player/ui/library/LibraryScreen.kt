@@ -66,10 +66,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -78,7 +74,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +85,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -101,18 +95,17 @@ import app.sideb.player.data.AudioFolder
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.TrackSortOption
-import app.sideb.player.data.createSideBImageLoader
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
     playbackState: PlaybackUiState,
+    imageLoader: ImageLoader,
     onRescan: () -> Unit,
     onSelectTab: (LibraryTab) -> Unit,
     onOpenFolder: (String) -> Unit,
@@ -127,13 +120,10 @@ fun LibraryScreen(
     onPlayShuffled: (List<Track>) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
-    onSkipNext: () -> Unit
+    onSkipNext: () -> Unit,
+    onOpenNowPlaying: () -> Unit
 ) {
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val imageLoader = remember(context) { createSideBImageLoader(context) }
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     var showFolderSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
@@ -153,16 +143,6 @@ fun LibraryScreen(
     Scaffold(
         containerColor = SideBColors.Background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = SideBColors.SurfaceElevated,
-                    contentColor = SideBColors.TextPrimary,
-                    shape = RoundedCornerShape(16.dp)
-                )
-            }
-        },
         topBar = {
             LibraryTopHeader(
                 uiState = uiState,
@@ -211,16 +191,7 @@ fun LibraryScreen(
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipPrevious = onSkipPrevious,
                             onSkipNext = onSkipNext,
-                            onOpenNowPlaying = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                scope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(
-                                        message = "Полноэкранный плеер и очередь подключим на Этапе 5",
-                                        duration = SnackbarDuration.Short
-                                    )
-                                }
-                            }
+                            onOpenNowPlaying = onOpenNowPlaying
                         )
                     }
 
