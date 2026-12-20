@@ -8,10 +8,12 @@ import app.sideb.player.data.MediaStoreScanner
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackSortOption
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -60,6 +62,21 @@ private data class LibraryControlsState(
     val searchQuery: String = ""
 )
 
+private data class CachedLibraryData(
+    val hasAudioPermission: Boolean = false,
+    val isScanning: Boolean = false,
+    val hasCompletedInitialScan: Boolean = false,
+    val totalTracksOnDevice: Int = 0,
+    val visibleTracks: List<Track> = emptyList(),
+    val favoriteTracks: List<Track> = emptyList(),
+    val visibleFolders: List<AudioFolder> = emptyList(),
+    val allFolders: List<AudioFolder> = emptyList(),
+    val whitelistConfigured: Boolean = false,
+    val allowedFolders: Set<String> = emptySet(),
+    val favoriteTrackIds: Set<Long> = emptySet(),
+    val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
+)
+
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = PreferencesRepository(application)
@@ -68,38 +85,68 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _scanState = MutableStateFlow(ScanState())
     private val _controlsState = MutableStateFlow(LibraryControlsState())
 
-    val uiState: StateFlow<LibraryUiState> = combine(
+    private val russianCollator: Collator = Collator.getInstance(Locale.forLanguageTag("ru")).apply {
+        strength = Collator.PRIMARY
+    }
+
+    // Тяжёлая фильтрация, группировка и сортировка кэшируются отдельно от поиска и переключения папок
+    private val cachedLibraryFlow = combine(
         _scanState,
-        _controlsState,
         preferences.preferencesFlow
-    ) { scan, controls, prefs ->
-        val allFolders = buildSortedFolders(scan.allTracks)
+    ) { scan, prefs ->
+        val activeTracks = if (prefs.hiddenTrackIds.isEmpty()) {
+            scan.allTracks
+        } else {
+            scan.allTracks.filterNot { it.id in prefs.hiddenTrackIds }
+        }
+
+        val allFolders = buildSortedFolders(activeTracks)
 
         val filteredTracks = if (prefs.whitelistConfigured) {
-            scan.allTracks.filter { it.folderPath in prefs.allowedFolders }
+            activeTracks.filter { it.folderPath in prefs.allowedFolders }
         } else {
-            scan.allTracks
+            activeTracks
         }
 
         val sortedVisibleTracks = sortTracks(filteredTracks, prefs.sortOption)
         val visibleFolders = buildSortedFolders(filteredTracks)
         val favoriteTracks = sortedVisibleTracks.filter { it.id in prefs.favoriteTrackIds }
 
+        CachedLibraryData(
+            hasAudioPermission = scan.hasAudioPermission,
+            isScanning = scan.isScanning,
+            hasCompletedInitialScan = scan.hasScannedOnce,
+            totalTracksOnDevice = activeTracks.size,
+            visibleTracks = sortedVisibleTracks,
+            favoriteTracks = favoriteTracks,
+            visibleFolders = visibleFolders,
+            allFolders = allFolders,
+            whitelistConfigured = prefs.whitelistConfigured,
+            allowedFolders = prefs.allowedFolders,
+            favoriteTrackIds = prefs.favoriteTrackIds,
+            sortOption = prefs.sortOption
+        )
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<LibraryUiState> = combine(
+        cachedLibraryFlow,
+        _controlsState
+    ) { cached, controls ->
         val validOpenedFolder = controls.openedFolderPath?.takeIf { path ->
-            visibleFolders.any { it.path == path }
+            cached.visibleFolders.any { it.path == path }
         }
         val openedFolderName = validOpenedFolder?.let { path ->
-            visibleFolders.firstOrNull { it.path == path }?.displayName
+            cached.visibleFolders.firstOrNull { it.path == path }?.displayName
         }
         val openedFolderTracks = if (validOpenedFolder != null) {
-            sortedVisibleTracks.filter { it.folderPath == validOpenedFolder }
+            cached.visibleTracks.filter { it.folderPath == validOpenedFolder }
         } else {
             emptyList()
         }
 
         val query = controls.searchQuery.trim()
         val searchResults = if (controls.isSearchActive && query.isNotEmpty()) {
-            sortedVisibleTracks.filter { track ->
+            cached.visibleTracks.filter { track ->
                 track.title.contains(query, ignoreCase = true) ||
                     track.artist.contains(query, ignoreCase = true) ||
                     track.album.contains(query, ignoreCase = true) ||
@@ -110,18 +157,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         LibraryUiState(
-            hasAudioPermission = scan.hasAudioPermission,
-            isScanning = scan.isScanning,
-            hasCompletedInitialScan = scan.hasScannedOnce,
-            totalTracksOnDevice = scan.allTracks.size,
-            visibleTracks = sortedVisibleTracks,
-            favoriteTracks = favoriteTracks,
-            visibleFolders = visibleFolders,
-            allFolders = allFolders,
-            whitelistConfigured = prefs.whitelistConfigured,
-            allowedFolders = prefs.allowedFolders,
-            favoriteTrackIds = prefs.favoriteTrackIds,
-            sortOption = prefs.sortOption,
+            hasAudioPermission = cached.hasAudioPermission,
+            isScanning = cached.isScanning,
+            hasCompletedInitialScan = cached.hasCompletedInitialScan,
+            totalTracksOnDevice = cached.totalTracksOnDevice,
+            visibleTracks = cached.visibleTracks,
+            favoriteTracks = cached.favoriteTracks,
+            visibleFolders = cached.visibleFolders,
+            allFolders = cached.allFolders,
+            whitelistConfigured = cached.whitelistConfigured,
+            allowedFolders = cached.allowedFolders,
+            favoriteTrackIds = cached.favoriteTrackIds,
+            sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
             openedFolderPath = validOpenedFolder,
             openedFolderName = openedFolderName,
@@ -130,11 +177,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             searchQuery = controls.searchQuery,
             searchResults = searchResults
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = LibraryUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = LibraryUiState()
+        )
 
     fun onPermissionStatusChanged(granted: Boolean) {
         val current = _scanState.value
@@ -191,6 +240,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun navigateToFolder(folderPath: String) {
+        if (folderPath.isBlank()) return
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.FOLDERS,
+                openedFolderPath = folderPath,
+                isSearchActive = false,
+                searchQuery = ""
+            )
+        }
+    }
+
     fun closeFolder() {
         _controlsState.update { it.copy(openedFolderPath = null) }
     }
@@ -226,6 +287,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun hideTrack(trackId: Long) {
+        viewModelScope.launch {
+            preferences.hideTrack(trackId)
+        }
+    }
+
+    fun unhideTrack(trackId: Long) {
+        viewModelScope.launch {
+            preferences.unhideTrack(trackId)
+        }
+    }
+
     fun setSortOption(option: TrackSortOption) {
         viewModelScope.launch {
             preferences.saveSortOption(option)
@@ -234,18 +307,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private fun sortTracks(tracks: List<Track>, option: TrackSortOption): List<Track> {
         if (tracks.size <= 1) return tracks
-        val collator = Collator.getInstance(Locale.forLanguageTag("ru")).apply {
-            strength = Collator.PRIMARY
-        }
         return when (option) {
             TrackSortOption.DATE_ADDED -> tracks.sortedByDescending { it.dateAddedSec }
             TrackSortOption.TITLE -> tracks.sortedWith { a, b ->
-                val primary = collator.compare(a.title, b.title)
-                if (primary != 0) primary else collator.compare(a.artist, b.artist)
+                val primary = russianCollator.compare(a.title, b.title)
+                if (primary != 0) primary else russianCollator.compare(a.artist, b.artist)
             }
             TrackSortOption.ARTIST -> tracks.sortedWith { a, b ->
-                val primary = collator.compare(a.artist, b.artist)
-                if (primary != 0) primary else collator.compare(a.title, b.title)
+                val primary = russianCollator.compare(a.artist, b.artist)
+                if (primary != 0) primary else russianCollator.compare(a.title, b.title)
             }
         }
     }
