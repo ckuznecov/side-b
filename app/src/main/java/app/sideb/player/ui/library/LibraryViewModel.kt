@@ -1,6 +1,11 @@
 package app.sideb.player.ui.library
 
 import android.app.Application
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.data.AudioFolder
@@ -9,6 +14,8 @@ import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackSortOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +36,9 @@ enum class LibraryTab(val label: String) {
 data class LibraryUiState(
     val hasAudioPermission: Boolean = false,
     val isScanning: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasCompletedInitialScan: Boolean = false,
+    val scanErrorMessage: String? = null,
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
@@ -37,7 +46,9 @@ data class LibraryUiState(
     val allFolders: List<AudioFolder> = emptyList(),
     val whitelistConfigured: Boolean = false,
     val allowedFolders: Set<String> = emptySet(),
-    val favoriteTrackIds: Set<Long> = emptySet(),
+    val favoriteTrackKeys: Set<String> = emptySet(),
+    val hiddenTrackKeys: Set<String> = emptySet(),
+    val showShortTracks: Boolean = false,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
     val openedFolderPath: String? = null,
@@ -51,7 +62,9 @@ data class LibraryUiState(
 private data class ScanState(
     val hasAudioPermission: Boolean = false,
     val isScanning: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasScannedOnce: Boolean = false,
+    val scanErrorMessage: String? = null,
     val allTracks: List<Track> = emptyList()
 )
 
@@ -65,7 +78,9 @@ private data class LibraryControlsState(
 private data class CachedLibraryData(
     val hasAudioPermission: Boolean = false,
     val isScanning: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasCompletedInitialScan: Boolean = false,
+    val scanErrorMessage: String? = null,
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
@@ -73,7 +88,9 @@ private data class CachedLibraryData(
     val allFolders: List<AudioFolder> = emptyList(),
     val whitelistConfigured: Boolean = false,
     val allowedFolders: Set<String> = emptySet(),
-    val favoriteTrackIds: Set<Long> = emptySet(),
+    val favoriteTrackKeys: Set<String> = emptySet(),
+    val hiddenTrackKeys: Set<String> = emptySet(),
+    val showShortTracks: Boolean = false,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
 )
 
@@ -85,19 +102,31 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _scanState = MutableStateFlow(ScanState())
     private val _controlsState = MutableStateFlow(LibraryControlsState())
 
+    private var observerRegistered = false
+    private var debounceScanJob: Job? = null
+
+    private val mediaStoreObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            scheduleDebouncedRescan()
+        }
+
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            scheduleDebouncedRescan()
+        }
+    }
+
     private val russianCollator: Collator = Collator.getInstance(Locale.forLanguageTag("ru")).apply {
         strength = Collator.PRIMARY
     }
 
-    // Тяжёлая фильтрация, группировка и сортировка кэшируются отдельно от поиска и переключения папок
     private val cachedLibraryFlow = combine(
         _scanState,
         preferences.preferencesFlow
     ) { scan, prefs ->
-        val activeTracks = if (prefs.hiddenTrackIds.isEmpty()) {
+        val activeTracks = if (prefs.hiddenTrackKeys.isEmpty()) {
             scan.allTracks
         } else {
-            scan.allTracks.filterNot { it.id in prefs.hiddenTrackIds }
+            scan.allTracks.filterNot { it.stableKey in prefs.hiddenTrackKeys }
         }
 
         val allFolders = buildSortedFolders(activeTracks)
@@ -110,12 +139,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
         val sortedVisibleTracks = sortTracks(filteredTracks, prefs.sortOption)
         val visibleFolders = buildSortedFolders(filteredTracks)
-        val favoriteTracks = sortedVisibleTracks.filter { it.id in prefs.favoriteTrackIds }
+        val favoriteTracks = sortedVisibleTracks.filter { it.stableKey in prefs.favoriteTrackKeys }
 
         CachedLibraryData(
             hasAudioPermission = scan.hasAudioPermission,
             isScanning = scan.isScanning,
+            isRefreshing = scan.isRefreshing,
             hasCompletedInitialScan = scan.hasScannedOnce,
+            scanErrorMessage = scan.scanErrorMessage,
             totalTracksOnDevice = activeTracks.size,
             visibleTracks = sortedVisibleTracks,
             favoriteTracks = favoriteTracks,
@@ -123,7 +154,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             allFolders = allFolders,
             whitelistConfigured = prefs.whitelistConfigured,
             allowedFolders = prefs.allowedFolders,
-            favoriteTrackIds = prefs.favoriteTrackIds,
+            favoriteTrackKeys = prefs.favoriteTrackKeys,
+            hiddenTrackKeys = prefs.hiddenTrackKeys,
+            showShortTracks = prefs.showShortTracks,
             sortOption = prefs.sortOption
         )
     }.flowOn(Dispatchers.Default)
@@ -159,7 +192,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         LibraryUiState(
             hasAudioPermission = cached.hasAudioPermission,
             isScanning = cached.isScanning,
+            isRefreshing = cached.isRefreshing,
             hasCompletedInitialScan = cached.hasCompletedInitialScan,
+            scanErrorMessage = cached.scanErrorMessage,
             totalTracksOnDevice = cached.totalTracksOnDevice,
             visibleTracks = cached.visibleTracks,
             favoriteTracks = cached.favoriteTracks,
@@ -167,7 +202,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             allFolders = cached.allFolders,
             whitelistConfigured = cached.whitelistConfigured,
             allowedFolders = cached.allowedFolders,
-            favoriteTrackIds = cached.favoriteTrackIds,
+            favoriteTrackKeys = cached.favoriteTrackKeys,
+            hiddenTrackKeys = cached.hiddenTrackKeys,
+            showShortTracks = cached.showShortTracks,
             sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
             openedFolderPath = validOpenedFolder,
@@ -188,35 +225,106 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun onPermissionStatusChanged(granted: Boolean) {
         val current = _scanState.value
         _scanState.update { it.copy(hasAudioPermission = granted) }
-        if (granted && (!current.hasAudioPermission || !current.hasScannedOnce)) {
-            rescanLibrary()
+        if (granted) {
+            registerObserverIfNeeded()
+            if (!current.hasAudioPermission || !current.hasScannedOnce) {
+                rescanLibrary(showPullIndicator = false)
+            }
+        } else {
+            unregisterObserverIfNeeded()
         }
     }
 
-    fun rescanLibrary() {
+    fun onResumeRescanIfNeeded() {
+        val current = _scanState.value
+        if (!current.hasAudioPermission || !current.hasScannedOnce || current.isScanning) return
+        rescanLibrary(showPullIndicator = false)
+    }
+
+    fun rescanLibrary(showPullIndicator: Boolean = false) {
         val current = _scanState.value
         if (!current.hasAudioPermission || current.isScanning) return
 
         viewModelScope.launch {
-            _scanState.update { it.copy(isScanning = true) }
+            _scanState.update {
+                it.copy(
+                    isScanning = true,
+                    isRefreshing = showPullIndicator,
+                    scanErrorMessage = null
+                )
+            }
             try {
-                val scanned = scanner.scanAudio()
+                val showShort = preferences.readPlaybackSnapshot().let {
+                    var result = false
+                    viewModelScope.launch { }.cancel()
+                    result
+                }
+                @Suppress("UNUSED_VARIABLE")
+                val unused = showShort
+                val minDuration = if (uiState.value.showShortTracks) {
+                    MediaStoreScanner.SHORT_TRACKS_MIN_DURATION_MS
+                } else {
+                    MediaStoreScanner.DEFAULT_MIN_DURATION_MS
+                }
+                val scanned = scanner.scanAudio(minDurationMs = minDuration)
                 _scanState.update {
                     it.copy(
                         allTracks = scanned,
                         isScanning = false,
-                        hasScannedOnce = true
+                        isRefreshing = false,
+                        hasScannedOnce = true,
+                        scanErrorMessage = null
                     )
                 }
-            } catch (_: Exception) {
+            } catch (e: SecurityException) {
                 _scanState.update {
                     it.copy(
                         isScanning = false,
-                        hasScannedOnce = true
+                        isRefreshing = false,
+                        hasScannedOnce = true,
+                        scanErrorMessage = "Нет доступа к медиатеке: ${e.message ?: "ошибка прав"}"
+                    )
+                }
+            } catch (e: Exception) {
+                _scanState.update {
+                    it.copy(
+                        isScanning = false,
+                        isRefreshing = false,
+                        hasScannedOnce = true,
+                        scanErrorMessage = "Не удалось просканировать музыку: ${e.message ?: "ошибка чтения"}"
                     )
                 }
             }
         }
+    }
+
+    private fun scheduleDebouncedRescan() {
+        if (!_scanState.value.hasAudioPermission) return
+        debounceScanJob?.cancel()
+        debounceScanJob = viewModelScope.launch {
+            delay(1_500L)
+            rescanLibrary(showPullIndicator = false)
+        }
+    }
+
+    private fun registerObserverIfNeeded() {
+        if (observerRegistered) return
+        runCatching {
+            getApplication<Application>().contentResolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                true,
+                mediaStoreObserver
+            )
+            observerRegistered = true
+        }
+    }
+
+    private fun unregisterObserverIfNeeded() {
+        if (!observerRegistered) return
+        runCatching {
+            getApplication<Application>().contentResolver.unregisterContentObserver(mediaStoreObserver)
+        }
+        observerRegistered = false
     }
 
     fun selectTab(tab: LibraryTab) {
@@ -281,21 +389,53 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun toggleFavorite(trackId: Long) {
+    fun setShowShortTracks(show: Boolean) {
         viewModelScope.launch {
-            preferences.toggleFavorite(trackId)
+            preferences.setShowShortTracks(show)
+            val minDuration = if (show) {
+                MediaStoreScanner.SHORT_TRACKS_MIN_DURATION_MS
+            } else {
+                MediaStoreScanner.DEFAULT_MIN_DURATION_MS
+            }
+            if (_scanState.value.hasAudioPermission) {
+                _scanState.update { it.copy(isScanning = true, scanErrorMessage = null) }
+                try {
+                    val scanned = scanner.scanAudio(minDurationMs = minDuration)
+                    _scanState.update {
+                        it.copy(
+                            allTracks = scanned,
+                            isScanning = false,
+                            hasScannedOnce = true
+                        )
+                    }
+                } catch (e: Exception) {
+                    _scanState.update {
+                        it.copy(
+                            isScanning = false,
+                            hasScannedOnce = true,
+                            scanErrorMessage = e.message ?: "Ошибка сканирования"
+                        )
+                    }
+                }
+            }
         }
     }
 
-    fun hideTrack(trackId: Long) {
+    fun toggleFavorite(stableKey: String) {
         viewModelScope.launch {
-            preferences.hideTrack(trackId)
+            preferences.toggleFavorite(stableKey)
         }
     }
 
-    fun unhideTrack(trackId: Long) {
+    fun hideTrack(stableKey: String) {
         viewModelScope.launch {
-            preferences.unhideTrack(trackId)
+            preferences.hideTrack(stableKey)
+        }
+    }
+
+    fun unhideTrack(stableKey: String) {
+        viewModelScope.launch {
+            preferences.unhideTrack(stableKey)
         }
     }
 
@@ -303,6 +443,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             preferences.saveSortOption(option)
         }
+    }
+
+    override fun onCleared() {
+        debounceScanJob?.cancel()
+        unregisterObserverIfNeeded()
+        super.onCleared()
     }
 
     private fun sortTracks(tracks: List<Track>, option: TrackSortOption): List<Track> {
