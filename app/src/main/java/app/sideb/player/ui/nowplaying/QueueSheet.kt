@@ -23,12 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,14 +57,17 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import app.sideb.player.R
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.QueueItem
 import app.sideb.player.player.RemovedQueueEntry
+import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -95,6 +92,7 @@ fun QueueSheet(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val undoLabel = stringResource(R.string.action_undo)
 
     val latestOnMoveItem by rememberUpdatedState(onMoveItem)
     val latestOnRemoveItem by rememberUpdatedState(onRemoveItem)
@@ -147,7 +145,7 @@ fun QueueSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Очередь",
+                            text = stringResource(R.string.queue_title),
                             style = MaterialTheme.typography.headlineSmall,
                             color = SideBColors.TextPrimary
                         )
@@ -189,7 +187,7 @@ fun QueueSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Очередь пуста",
+                            text = stringResource(R.string.queue_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = SideBColors.TextSecondary
                         )
@@ -226,7 +224,7 @@ fun QueueSheet(
                                             snackbarHostState.currentSnackbarData?.dismiss()
                                             val result = snackbarHostState.showSnackbar(
                                                 message = "Убрано из очереди: ${removed.title}",
-                                                actionLabel = "Отменить",
+                                                actionLabel = undoLabel,
                                                 duration = SnackbarDuration.Short
                                             )
                                             if (result == SnackbarResult.ActionPerformed) {
@@ -264,7 +262,7 @@ fun QueueSheet(
                                         contentAlignment = Alignment.CenterEnd
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            imageVector = SideBIcons.DeleteOutline,
                                             contentDescription = "Убрать из очереди",
                                             tint = Color(0xFFFFB4B4),
                                             modifier = Modifier.size(22.dp)
@@ -426,7 +424,7 @@ private fun QueueItemRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.MusicNote,
+                imageVector = SideBIcons.MusicNote,
                 contentDescription = null,
                 tint = SideBColors.TextMuted,
                 modifier = Modifier.size(19.dp)
@@ -450,7 +448,7 @@ private fun QueueItemRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
+                        imageVector = if (isPlaying) SideBIcons.GraphicEq else SideBIcons.Pause,
                         contentDescription = null,
                         tint = SideBColors.Accent,
                         modifier = Modifier.size(19.dp)
@@ -502,7 +500,7 @@ private fun QueueItemRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.DragHandle,
+                imageVector = SideBIcons.DragHandle,
                 contentDescription = "Перетащить трек в очереди",
                 tint = if (isDragging) SideBColors.Accent else SideBColors.TextSecondary,
                 modifier = Modifier.size(22.dp)
