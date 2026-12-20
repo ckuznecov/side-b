@@ -37,12 +37,15 @@ fun LibraryTopBar(
     onOpenFolderFilter: () -> Unit,
     onRescan: () -> Unit
 ) {
-    val showBack = uiState.isSearchActive ||
-        (uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null)
+    val isFolderOpened = uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null
+    val isPlaylistOpened = uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null
+    val showBack = uiState.isSearchActive || isFolderOpened || isPlaylistOpened
 
     val title = when {
         uiState.isSearchActive -> stringResource(R.string.search_title)
-        uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderName != null -> uiState.openedFolderName
+        isFolderOpened && uiState.openedFolderName != null -> uiState.openedFolderName
+        isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> stringResource(R.string.tab_favorites)
+        isPlaylistOpened && uiState.openedPlaylistName != null -> uiState.openedPlaylistName
         else -> stringResource(R.string.app_name)
     }
 
@@ -61,7 +64,17 @@ fun LibraryTopBar(
         uiState.visibleFolders.size,
         uiState.visibleFolders.size
     )
-    val favoritesLabel = pluralStringResource(
+    val openedPlaylistTracksLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        uiState.openedPlaylistTracks.size,
+        uiState.openedPlaylistTracks.size
+    )
+    val playlistsCountLabel = pluralStringResource(
+        R.plurals.playlists_count,
+        uiState.playlists.size,
+        uiState.playlists.size
+    )
+    val favoritesCountLabel = pluralStringResource(
         R.plurals.tracks_count,
         uiState.favoriteTracks.size,
         uiState.favoriteTracks.size
@@ -81,9 +94,7 @@ fun LibraryTopBar(
                 searchResultsLabel
             }
         }
-        uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null -> {
-            "$folderTracksLabel · ${uiState.openedFolderPath}"
-        }
+        isFolderOpened -> "$folderTracksLabel · ${uiState.openedFolderPath}"
         uiState.selectedTab == LibraryTab.FOLDERS -> {
             val mode = if (uiState.whitelistConfigured) {
                 stringResource(R.string.status_whitelist)
@@ -92,8 +103,14 @@ fun LibraryTopBar(
             }
             "$folderCountLabel · $mode"
         }
-        uiState.selectedTab == LibraryTab.FAVORITES -> {
-            "${stringResource(R.string.tab_favorites)} · $favoritesLabel"
+        isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> {
+            "${stringResource(R.string.tab_favorites)} · $openedPlaylistTracksLabel"
+        }
+        isPlaylistOpened -> {
+            "${stringResource(R.string.playlist_label)} · $openedPlaylistTracksLabel"
+        }
+        uiState.selectedTab == LibraryTab.PLAYLISTS -> {
+            "$playlistsCountLabel · ${stringResource(R.string.tab_favorites)}: $favoritesCountLabel"
         }
         else -> {
             val folderSummary = if (uiState.whitelistConfigured) {
