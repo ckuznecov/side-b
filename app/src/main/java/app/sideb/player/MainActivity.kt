@@ -102,9 +102,7 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            SideBTheme {
-                SideBApp()
-            }
+            SideBApp()
         }
     }
 }
@@ -195,214 +193,80 @@ private fun SideBApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (!uiState.hasAudioPermission) {
-        PermissionOnboardingScreen(
-            showSettingsShortcut = hasRequestedPermissionOnce,
-            showNotificationNote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-            onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
-            onOpenSettings = { openAppSettings(context) }
-        )
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
-            LibraryScreen(
-                uiState = uiState,
-                playbackState = playbackState,
-                imageLoader = imageLoader,
-                onRescan = { showPullIndicator ->
-                    libraryViewModel.rescanLibrary(showPullIndicator = showPullIndicator)
-                },
-                onSelectTab = libraryViewModel::selectTab,
-                onOpenFolder = libraryViewModel::openFolder,
-                onNavigateToFolder = libraryViewModel::navigateToFolder,
-                onCloseFolder = libraryViewModel::closeFolder,
-                onOpenFavoritesPlaylist = libraryViewModel::openFavoritesPlaylist,
-                onOpenPlaylist = libraryViewModel::openPlaylist,
-                onClosePlaylist = libraryViewModel::closePlaylist,
-                onCreatePlaylist = { name, initialTrackKey ->
-                    libraryViewModel.createPlaylist(name, initialTrackKey) { createdName ->
+    SideBTheme(amoledMode = uiState.amoledMode) {
+        if (!uiState.hasAudioPermission) {
+            PermissionOnboardingScreen(
+                showSettingsShortcut = hasRequestedPermissionOnce,
+                showNotificationNote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+                onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
+                onOpenSettings = { openAppSettings(context) }
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SideBColors.Background)
+            ) {
+                LibraryScreen(
+                    uiState = uiState,
+                    playbackState = playbackState,
+                    imageLoader = imageLoader,
+                    onRescan = { showPullIndicator ->
+                        libraryViewModel.rescanLibrary(showPullIndicator = showPullIndicator)
+                    },
+                    onSelectTab = libraryViewModel::selectTab,
+                    onOpenFolder = libraryViewModel::openFolder,
+                    onNavigateToFolder = libraryViewModel::navigateToFolder,
+                    onCloseFolder = libraryViewModel::closeFolder,
+                    onOpenFavoritesPlaylist = libraryViewModel::openFavoritesPlaylist,
+                    onOpenRecentlyPlayed = libraryViewModel::openRecentlyPlayedPlaylist,
+                    onOpenMostPlayed = libraryViewModel::openMostPlayedPlaylist,
+                    onClearRecentHistory = {
+                        libraryViewModel.clearRecentHistory()
                         scope.launch {
                             snackbarHostState.currentSnackbarData?.dismiss()
                             snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_playlist_created, createdName),
+                                message = context.getString(R.string.snackbar_history_cleared),
                                 duration = SnackbarDuration.Short
                             )
                         }
-                    }
-                },
-                onRenamePlaylist = libraryViewModel::renamePlaylist,
-                onDeletePlaylist = { summary ->
-                    libraryViewModel.deletePlaylist(summary.id)
-                    scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.snackbar_playlist_deleted, summary.name),
-                            duration = SnackbarDuration.Short
-                        )
-                    }
-                },
-                onToggleTrackInPlaylist = { summary, trackKey ->
-                    libraryViewModel.toggleTrackInPlaylist(summary.id, trackKey) { added ->
-                        if (added) {
+                    },
+                    onClearPlayStats = {
+                        libraryViewModel.clearPlayStats()
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_stats_cleared),
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    },
+                    onOpenPlaylist = libraryViewModel::openPlaylist,
+                    onClosePlaylist = libraryViewModel::closePlaylist,
+                    onCreatePlaylist = { name, initialTrackKey ->
+                        libraryViewModel.createPlaylist(name, initialTrackKey) { createdName ->
                             scope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar(
-                                    message = context.getString(
-                                        R.string.snackbar_track_added_to_playlist,
-                                        summary.name
-                                    ),
+                                    message = context.getString(R.string.snackbar_playlist_created, createdName),
                                     duration = SnackbarDuration.Short
                                 )
                             }
                         }
-                    }
-                },
-                onAddTracksToPlaylist = libraryViewModel::addTracksToPlaylist,
-                onRemoveTrackFromPlaylist = { playlistId, playlistName, track, index ->
-                    libraryViewModel.removeTrackFromPlaylist(playlistId, track.stableKey)
-                    scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        val result = snackbarHostState.showSnackbar(
-                            message = context.getString(
-                                R.string.snackbar_track_removed_from_playlist,
-                                playlistName,
-                                track.title
-                            ),
-                            actionLabel = undoLabel,
-                            duration = SnackbarDuration.Short
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            libraryViewModel.restoreTrackToPlaylist(playlistId, track.stableKey, index)
-                        }
-                    }
-                },
-                onMoveTrackInPlaylist = libraryViewModel::moveTrackInPlaylist,
-                onSetSearchActive = libraryViewModel::setSearchActive,
-                onSearchQueryChange = libraryViewModel::onSearchQueryChange,
-                onSetSortOption = libraryViewModel::setSortOption,
-                onToggleShortTracks = libraryViewModel::setShowShortTracks,
-                onApplyFolders = libraryViewModel::saveAllowedFolders,
-                onResetFolders = libraryViewModel::resetFolderWhitelist,
-                onToggleFavorite = libraryViewModel::toggleFavorite,
-                onHideTrack = { track ->
-                    libraryViewModel.hideTrack(track.stableKey)
-                    scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        val result = snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.snackbar_track_hidden, track.title),
-                            actionLabel = undoLabel,
-                            duration = SnackbarDuration.Short
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            libraryViewModel.unhideTrack(track.stableKey)
-                        }
-                    }
-                },
-                onPlayTracks = playerViewModel::playTracks,
-                onPlayShuffled = playerViewModel::playShuffled,
-                onPlayNext = { track ->
-                    playerViewModel.playNext(track)
-                    scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.snackbar_play_next, track.title),
-                            duration = SnackbarDuration.Short
-                        )
-                    }
-                },
-                onAddToQueueEnd = { track ->
-                    playerViewModel.addToQueueEnd(track)
-                    scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.snackbar_added_to_queue_end, track.title),
-                            duration = SnackbarDuration.Short
-                        )
-                    }
-                },
-                onTogglePlayPause = playerViewModel::togglePlayPause,
-                onSkipPrevious = playerViewModel::skipToPrevious,
-                onSkipNext = playerViewModel::skipToNext,
-                onOpenNowPlaying = {
-                    skipNextExitAnimation = false
-                    showNowPlaying = true
-                }
-            )
-
-            AnimatedVisibility(
-                visible = showNowPlaying && playbackState.hasActiveTrack,
-                enter = slideInVertically(
-                    animationSpec = tween(durationMillis = 280),
-                    initialOffsetY = { it }
-                ) + fadeIn(animationSpec = tween(durationMillis = 200)),
-                exit = if (skipNextExitAnimation) {
-                    ExitTransition.None
-                } else {
-                    slideOutVertically(
-                        animationSpec = tween(durationMillis = 240),
-                        targetOffsetY = { it }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 180))
-                }
-            ) {
-                val currentTrackKey = playbackState.currentTrackKey
-                NowPlayingScreen(
-                    playbackState = playbackState,
-                    isFavorite = currentTrackKey != null && currentTrackKey in uiState.favoriteTrackKeys,
-                    imageLoader = imageLoader,
-                    onToggleFavorite = {
-                        currentTrackKey?.let(libraryViewModel::toggleFavorite)
                     },
-                    onAddToPlaylist = {
-                        if (!currentTrackKey.isNullOrBlank()) {
-                            nowPlayingPlaylistTarget = currentTrackKey to playbackState.currentTitle
+                    onRenamePlaylist = libraryViewModel::renamePlaylist,
+                    onDeletePlaylist = { summary ->
+                        libraryViewModel.deletePlaylist(summary.id)
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_playlist_deleted, summary.name),
+                                duration = SnackbarDuration.Short
+                            )
                         }
                     },
-                    onTogglePlayPause = playerViewModel::togglePlayPause,
-                    onSkipPrevious = playerViewModel::skipToPrevious,
-                    onSkipNext = playerViewModel::skipToNext,
-                    onSeekTo = playerViewModel::seekTo,
-                    onToggleShuffle = playerViewModel::toggleShuffle,
-                    onCycleRepeat = playerViewModel::cycleRepeatMode,
-                    onRefreshQueue = playerViewModel::refreshQueue,
-                    onPlayQueueIndex = playerViewModel::playQueueIndex,
-                    onMoveQueueItem = playerViewModel::moveQueueItem,
-                    onRemoveQueueItem = playerViewModel::removeFromQueue,
-                    onRestoreQueueItem = playerViewModel::restoreToQueue,
-                    onSetSleepTimerMinutes = playerViewModel::setSleepTimerMinutes,
-                    onSetSleepTimerEndOfTrack = playerViewModel::setSleepTimerEndOfTrack,
-                    onCancelSleepTimer = playerViewModel::cancelSleepTimer,
-                    onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
-                    onSetSmoothFadeEnabled = playerViewModel::setSmoothFadeEnabled,
-                    onSetGaplessEnabled = playerViewModel::setGaplessEnabled,
-                    onSetEqualizerEnabled = playerViewModel::setEqualizerEnabled,
-                    onSelectEqualizerPreset = playerViewModel::selectEqualizerPreset,
-                    onSetEqualizerBandLevel = playerViewModel::setEqualizerBandLevel,
-                    onResetEqualizer = playerViewModel::resetEqualizer,
-                    onOpenSystemEqualizer = { playerViewModel.openSystemEqualizer(context) },
-                    onNavigateToFolder = { folderPath ->
-                        skipNextExitAnimation = false
-                        showNowPlaying = false
-                        libraryViewModel.navigateToFolder(folderPath)
-                    },
-                    onDismiss = {
-                        skipNextExitAnimation = false
-                        showNowPlaying = false
-                    },
-                    onDismissBySwipe = {
-                        skipNextExitAnimation = true
-                        showNowPlaying = false
-                    }
-                )
-            }
-
-            val targetNowPlaying = nowPlayingPlaylistTarget
-            if (targetNowPlaying != null) {
-                AddToPlaylistSheet(
-                    trackTitle = targetNowPlaying.second,
-                    trackKey = targetNowPlaying.first,
-                    playlists = uiState.playlists,
-                    imageLoader = imageLoader,
-                    onTogglePlaylist = { summary ->
-                        libraryViewModel.toggleTrackInPlaylist(summary.id, targetNowPlaying.first) { added ->
+                    onToggleTrackInPlaylist = { summary, trackKey ->
+                        libraryViewModel.toggleTrackInPlaylist(summary.id, trackKey) { added ->
                             if (added) {
                                 scope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -417,53 +281,217 @@ private fun SideBApp(
                             }
                         }
                     },
-                    onCreateNewPlaylist = {
-                        nowPlayingPlaylistTarget = null
-                        nowPlayingCreatePlaylistKey = targetNowPlaying.first
-                    },
-                    onDismiss = { nowPlayingPlaylistTarget = null }
-                )
-            }
-
-            val createKeyFromPlayer = nowPlayingCreatePlaylistKey
-            if (createKeyFromPlayer != null) {
-                PlaylistNameDialog(
-                    title = stringResource(R.string.playlist_create_new),
-                    confirmLabel = stringResource(R.string.action_create),
-                    onConfirm = { name ->
-                        nowPlayingCreatePlaylistKey = null
-                        libraryViewModel.createPlaylist(name, createKeyFromPlayer) { createdName ->
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(
-                                    message = context.getString(
-                                        R.string.snackbar_playlist_created,
-                                        createdName
-                                    ),
-                                    duration = SnackbarDuration.Short
-                                )
+                    onAddTracksToPlaylist = libraryViewModel::addTracksToPlaylist,
+                    onRemoveTrackFromPlaylist = { playlistId, playlistName, track, index ->
+                        libraryViewModel.removeTrackFromPlaylist(playlistId, track.stableKey)
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = context.getString(
+                                    R.string.snackbar_track_removed_from_playlist,
+                                    playlistName,
+                                    track.title
+                                ),
+                                actionLabel = undoLabel,
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                libraryViewModel.restoreTrackToPlaylist(playlistId, track.stableKey, index)
                             }
                         }
                     },
-                    onDismiss = { nowPlayingCreatePlaylistKey = null }
+                    onMoveTrackInPlaylist = libraryViewModel::moveTrackInPlaylist,
+                    onSetSearchActive = libraryViewModel::setSearchActive,
+                    onSearchQueryChange = libraryViewModel::onSearchQueryChange,
+                    onSetSortOption = libraryViewModel::setSortOption,
+                    onToggleShortTracks = libraryViewModel::setShowShortTracks,
+                    onToggleAmoledMode = libraryViewModel::setAmoledMode,
+                    onToggleDynamicColors = libraryViewModel::setDynamicColorsEnabled,
+                    onApplyFolders = libraryViewModel::saveAllowedFolders,
+                    onResetFolders = libraryViewModel::resetFolderWhitelist,
+                    onToggleFavorite = libraryViewModel::toggleFavorite,
+                    onHideTrack = { track ->
+                        libraryViewModel.hideTrack(track.stableKey)
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_track_hidden, track.title),
+                                actionLabel = undoLabel,
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                libraryViewModel.unhideTrack(track.stableKey)
+                            }
+                        }
+                    },
+                    onPlayTracks = playerViewModel::playTracks,
+                    onPlayShuffled = playerViewModel::playShuffled,
+                    onPlayNext = { track ->
+                        playerViewModel.playNext(track)
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_play_next, track.title),
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    },
+                    onAddToQueueEnd = { track ->
+                        playerViewModel.addToQueueEnd(track)
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_added_to_queue_end, track.title),
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    },
+                    onTogglePlayPause = playerViewModel::togglePlayPause,
+                    onSkipPrevious = playerViewModel::skipToPrevious,
+                    onSkipNext = playerViewModel::skipToNext,
+                    onOpenNowPlaying = {
+                        skipNextExitAnimation = false
+                        showNowPlaying = true
+                    }
                 )
-            }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-            ) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = SideBColors.SurfaceElevated,
-                    contentColor = SideBColors.TextPrimary,
-                    actionColor = SideBColors.Accent,
-                    shape = RoundedCornerShape(16.dp)
-                )
+                AnimatedVisibility(
+                    visible = showNowPlaying && playbackState.hasActiveTrack,
+                    enter = slideInVertically(
+                        animationSpec = tween(durationMillis = 280),
+                        initialOffsetY = { it }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200)),
+                    exit = if (skipNextExitAnimation) {
+                        ExitTransition.None
+                    } else {
+                        slideOutVertically(
+                            animationSpec = tween(durationMillis = 240),
+                            targetOffsetY = { it }
+                        ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                    }
+                ) {
+                    val currentTrackKey = playbackState.currentTrackKey
+                    NowPlayingScreen(
+                        playbackState = playbackState,
+                        isFavorite = currentTrackKey != null && currentTrackKey in uiState.favoriteTrackKeys,
+                        imageLoader = imageLoader,
+                        onToggleFavorite = {
+                            currentTrackKey?.let(libraryViewModel::toggleFavorite)
+                        },
+                        onAddToPlaylist = {
+                            if (!currentTrackKey.isNullOrBlank()) {
+                                nowPlayingPlaylistTarget = currentTrackKey to playbackState.currentTitle
+                            }
+                        },
+                        onTogglePlayPause = playerViewModel::togglePlayPause,
+                        onSkipPrevious = playerViewModel::skipToPrevious,
+                        onSkipNext = playerViewModel::skipToNext,
+                        onSeekTo = playerViewModel::seekTo,
+                        onToggleShuffle = playerViewModel::toggleShuffle,
+                        onCycleRepeat = playerViewModel::cycleRepeatMode,
+                        onRefreshQueue = playerViewModel::refreshQueue,
+                        onPlayQueueIndex = playerViewModel::playQueueIndex,
+                        onMoveQueueItem = playerViewModel::moveQueueItem,
+                        onRemoveQueueItem = playerViewModel::removeFromQueue,
+                        onRestoreQueueItem = playerViewModel::restoreToQueue,
+                        onSetSleepTimerMinutes = playerViewModel::setSleepTimerMinutes,
+                        onSetSleepTimerEndOfTrack = playerViewModel::setSleepTimerEndOfTrack,
+                        onCancelSleepTimer = playerViewModel::cancelSleepTimer,
+                        onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
+                        onSetSmoothFadeEnabled = playerViewModel::setSmoothFadeEnabled,
+                        onSetGaplessEnabled = playerViewModel::setGaplessEnabled,
+                        onSetEqualizerEnabled = playerViewModel::setEqualizerEnabled,
+                        onSelectEqualizerPreset = playerViewModel::selectEqualizerPreset,
+                        onSetEqualizerBandLevel = playerViewModel::setEqualizerBandLevel,
+                        onResetEqualizer = playerViewModel::resetEqualizer,
+                        onOpenSystemEqualizer = { playerViewModel.openSystemEqualizer(context) },
+                        onNavigateToFolder = { folderPath ->
+                            skipNextExitAnimation = false
+                            showNowPlaying = false
+                            libraryViewModel.navigateToFolder(folderPath)
+                        },
+                        onDismiss = {
+                            skipNextExitAnimation = false
+                            showNowPlaying = false
+                        },
+                        onDismissBySwipe = {
+                            skipNextExitAnimation = true
+                            showNowPlaying = false
+                        }
+                    )
+                }
+
+                val targetNowPlaying = nowPlayingPlaylistTarget
+                if (targetNowPlaying != null) {
+                    AddToPlaylistSheet(
+                        trackTitle = targetNowPlaying.second,
+                        trackKey = targetNowPlaying.first,
+                        playlists = uiState.playlists,
+                        imageLoader = imageLoader,
+                        onTogglePlaylist = { summary ->
+                            libraryViewModel.toggleTrackInPlaylist(summary.id, targetNowPlaying.first) { added ->
+                                if (added) {
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(
+                                            message = context.getString(
+                                                R.string.snackbar_track_added_to_playlist,
+                                                summary.name
+                                            ),
+                                            duration = SnackbarDuration.Short
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        onCreateNewPlaylist = {
+                            nowPlayingPlaylistTarget = null
+                            nowPlayingCreatePlaylistKey = targetNowPlaying.first
+                        },
+                        onDismiss = { nowPlayingPlaylistTarget = null }
+                    )
+                }
+
+                val createKeyFromPlayer = nowPlayingCreatePlaylistKey
+                if (createKeyFromPlayer != null) {
+                    PlaylistNameDialog(
+                        title = stringResource(R.string.playlist_create_new),
+                        confirmLabel = stringResource(R.string.action_create),
+                        onConfirm = { name ->
+                            nowPlayingCreatePlaylistKey = null
+                            libraryViewModel.createPlaylist(name, createKeyFromPlayer) { createdName ->
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(
+                                        message = context.getString(
+                                            R.string.snackbar_playlist_created,
+                                            createdName
+                                        ),
+                                        duration = SnackbarDuration.Short
+                                    )
+                                }
+                            }
+                        },
+                        onDismiss = { nowPlayingCreatePlaylistKey = null }
+                    )
+                }
+
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = SideBColors.SurfaceElevated,
+                        contentColor = SideBColors.TextPrimary,
+                        actionColor = SideBColors.Accent,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                }
             }
         }
     }
