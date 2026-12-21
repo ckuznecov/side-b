@@ -6,10 +6,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
@@ -17,20 +20,85 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
+import androidx.media3.session.SessionResult
 import app.sideb.player.MainActivity
 import app.sideb.player.data.ArtworkDiskCache
+import app.sideb.player.data.AudioSettings
+import app.sideb.player.data.PreferencesRepository
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.pow
+
+enum class SleepTimerMode {
+    OFF,
+    TIMED,
+    END_OF_TRACK
+}
+
+data class SleepTimerState(
+    val mode: SleepTimerMode = SleepTimerMode.OFF,
+    val remainingMs: Long = 0L,
+    val isFadingOut: Boolean = false
+) {
+    val isActive: Boolean
+        get() = mode != SleepTimerMode.OFF
+}
+
+object PlaybackRuntimeBridge {
+    private val _sleepTimerState = MutableStateFlow(SleepTimerState())
+    val sleepTimerState: StateFlow<SleepTimerState> = _sleepTimerState.asStateFlow()
+
+    private val _audioSessionId = MutableStateFlow(0)
+    val audioSessionId: StateFlow<Int> = _audioSessionId.asStateFlow()
+
+    private val _equalizerHardwareInfo = MutableStateFlow(EqualizerHardwareInfo())
+    val equalizerHardwareInfo: StateFlow<EqualizerHardwareInfo> = _equalizerHardwareInfo.asStateFlow()
+
+    internal fun updateSleepTimer(state: SleepTimerState) {
+        _sleepTimerState.value = state
+    }
+
+    internal fun updateAudioSessionId(sessionId: Int) {
+        _audioSessionId.value = sessionId
+    }
+
+    internal fun updateEqualizerHardwareInfo(info: EqualizerHardwareInfo) {
+        _equalizerHardwareInfo.value = info
+    }
+}
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private var exoPlayer: ExoPlayer? = null
     private var bitmapExecutor: ExecutorService? = null
+    private var audioEffectsManager: AudioEffectsManager? = null
+    private var serviceScope: CoroutineScope? = null
+
+    private var currentAudioSettings: AudioSettings = AudioSettings()
     private var consecutiveBackgroundErrors = 0
+    private var sleepTimerJob: Job? = null
+    private var volumeFadeJob: Job? = null
+    private var gaplessPauseJob: Job? = null
+    private var isInternalFadePause = false
+    private var isGaplessPauseInProgress = false
 
     private val sessionCallback = object : MediaSession.Callback {
         override fun onConnect(
@@ -44,10 +112,18 @@ class PlaybackService : MediaSessionService() {
                 controller.packageName.startsWith("com.google.android.")
 
             if (isTrustedController) {
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+                val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon()
+                    .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SMOOTH_TOGGLE_PLAY_PAUSE, Bundle.EMPTY))
+                    .build()
+
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(sessionCommands)
+                    .build()
             }
 
-            // Для сторонних внешних контроллеров ограничиваем набор команд базовым управлением
             val restrictedPlayerCommands = Player.Commands.Builder()
                 .addAll(
                     Player.COMMAND_PLAY_PAUSE,
@@ -63,18 +139,96 @@ class PlaybackService : MediaSessionService() {
                 .setAvailablePlayerCommands(restrictedPlayerCommands)
                 .build()
         }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                CMD_SET_SLEEP_TIMER -> {
+                    val endOfTrack = args.getBoolean(ARG_END_OF_TRACK, false)
+                    val durationMs = args.getLong(ARG_DURATION_MS, 0L)
+                    if (endOfTrack) {
+                        startEndOfTrackSleepTimer()
+                    } else if (durationMs > 0L) {
+                        startTimedSleepTimer(durationMs)
+                    }
+                }
+
+                CMD_CANCEL_SLEEP_TIMER -> {
+                    cancelSleepTimer(restoreVolume = true)
+                }
+
+                CMD_SMOOTH_TOGGLE_PLAY_PAUSE -> {
+                    handleSmoothTogglePlayPause()
+                }
+            }
+            return CallbackToFutureAdapter.getFuture { completer ->
+                completer.set(SessionResult(SessionResult.RESULT_SUCCESS))
+                "PlaybackService.onCustomCommand"
+            }
+        }
     }
 
-    private val backgroundErrorListener = object : Player.Listener {
+    private val playerListener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
+                PlaybackRuntimeBridge.updateAudioSessionId(audioSessionId)
+                audioEffectsManager?.attachToSession(audioSessionId)
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
                 consecutiveBackgroundErrors = 0
             }
+            if (playbackState == Player.STATE_ENDED &&
+                PlaybackRuntimeBridge.sleepTimerState.value.mode == SleepTimerMode.END_OF_TRACK
+            ) {
+                cancelSleepTimer(restoreVolume = true)
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                PlaybackRuntimeBridge.sleepTimerState.value.mode == SleepTimerMode.END_OF_TRACK
+            ) {
+                cancelSleepTimer(restoreVolume = true)
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val player = exoPlayer ?: return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                !currentAudioSettings.gaplessEnabled &&
+                player.playWhenReady &&
+                !isGaplessPauseInProgress &&
+                PlaybackRuntimeBridge.sleepTimerState.value.mode != SleepTimerMode.END_OF_TRACK
+            ) {
+                triggerNonGaplessTrackGap(player)
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val player = exoPlayer ?: return
             if (isPlaying) {
                 consecutiveBackgroundErrors = 0
+                if (!PlaybackRuntimeBridge.sleepTimerState.value.isFadingOut &&
+                    volumeFadeJob?.isActive != true &&
+                    player.volume < 0.99f
+                ) {
+                    player.volume = 1f
+                }
+            } else {
+                if (!isInternalFadePause && !isGaplessPauseInProgress) {
+                    volumeFadeJob?.cancel()
+                    if (!PlaybackRuntimeBridge.sleepTimerState.value.isFadingOut) {
+                        player.volume = 1f
+                    }
+                }
             }
         }
 
@@ -109,6 +263,9 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        serviceScope = scope
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -120,7 +277,31 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
 
-        player.addListener(backgroundErrorListener)
+        exoPlayer = player
+        player.addListener(playerListener)
+
+        val effects = AudioEffectsManager(applicationContext)
+        audioEffectsManager = effects
+
+        scope.launch {
+            effects.hardwareInfo.collectLatest { info ->
+                PlaybackRuntimeBridge.updateEqualizerHardwareInfo(info)
+            }
+        }
+
+        val initialSessionId = player.audioSessionId
+        if (initialSessionId != C.AUDIO_SESSION_ID_UNSET && initialSessionId > 0) {
+            PlaybackRuntimeBridge.updateAudioSessionId(initialSessionId)
+            effects.attachToSession(initialSessionId)
+        }
+
+        val preferences = PreferencesRepository(applicationContext)
+        scope.launch {
+            preferences.audioSettingsFlow.collectLatest { settings ->
+                currentAudioSettings = settings
+                applyAudioSettings(settings)
+            }
+        }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -143,6 +324,227 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
+    private fun applyAudioSettings(settings: AudioSettings) {
+        val player = exoPlayer
+        if (player != null) {
+            val safeSpeed = settings.playbackSpeed.coerceIn(
+                AudioSettings.MIN_SPEED,
+                AudioSettings.MAX_SPEED
+            )
+            if (player.playbackParameters.speed != safeSpeed) {
+                player.setPlaybackSpeed(safeSpeed)
+            }
+        }
+        audioEffectsManager?.applySettings(settings)
+    }
+
+    private fun handleSmoothTogglePlayPause() {
+        val player = exoPlayer ?: return
+        gaplessPauseJob?.cancel()
+        isGaplessPauseInProgress = false
+
+        if (player.isPlaying) {
+            if (!currentAudioSettings.smoothFadeEnabled) {
+                volumeFadeJob?.cancel()
+                player.pause()
+                player.volume = 1f
+                return
+            }
+
+            volumeFadeJob?.cancel()
+            volumeFadeJob = serviceScope?.launch {
+                isInternalFadePause = true
+                try {
+                    val startVolume = player.volume.coerceIn(0f, 1f)
+                    val steps = 16
+                    val stepDelayMs = SMOOTH_PAUSE_FADE_MS / steps
+                    for (i in 1..steps) {
+                        if (!player.isPlaying) break
+                        val fraction = 1f - (i.toFloat() / steps.toFloat())
+                        player.volume = (startVolume * fraction).coerceIn(0f, 1f)
+                        delay(stepDelayMs)
+                    }
+                    player.pause()
+                } finally {
+                    isInternalFadePause = false
+                    player.volume = 1f
+                }
+            }
+        } else {
+            if (player.mediaItemCount == 0) return
+            consecutiveBackgroundErrors = 0
+            when (player.playbackState) {
+                Player.STATE_IDLE -> player.prepare()
+                Player.STATE_ENDED -> player.seekTo(0L)
+            }
+
+            if (!currentAudioSettings.smoothFadeEnabled) {
+                volumeFadeJob?.cancel()
+                player.volume = 1f
+                player.play()
+                return
+            }
+
+            volumeFadeJob?.cancel()
+            volumeFadeJob = serviceScope?.launch {
+                val targetVolume = computeSleepTimerVolumeMultiplier()
+                player.volume = 0f
+                player.play()
+                val steps = 18
+                val stepDelayMs = SMOOTH_PLAY_FADE_MS / steps
+                for (i in 1..steps) {
+                    if (!player.playWhenReady) break
+                    val fraction = i.toFloat() / steps.toFloat()
+                    val desired = (targetVolume * fraction).coerceIn(0f, 1f)
+                    player.volume = desired
+                    delay(stepDelayMs)
+                }
+                player.volume = computeSleepTimerVolumeMultiplier()
+            }
+        }
+    }
+
+    private fun triggerNonGaplessTrackGap(player: ExoPlayer) {
+        gaplessPauseJob?.cancel()
+        gaplessPauseJob = serviceScope?.launch {
+            isGaplessPauseInProgress = true
+            try {
+                player.pause()
+                delay(NON_GAPLESS_GAP_MS)
+                if (player.mediaItemCount > 0 &&
+                    PlaybackRuntimeBridge.sleepTimerState.value.mode != SleepTimerMode.END_OF_TRACK
+                ) {
+                    player.volume = computeSleepTimerVolumeMultiplier()
+                    player.play()
+                }
+            } finally {
+                isGaplessPauseInProgress = false
+            }
+        }
+    }
+
+    private fun startTimedSleepTimer(durationMs: Long) {
+        val player = exoPlayer ?: return
+        cancelSleepTimer(restoreVolume = true)
+
+        val endElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        val fadeWindowMs = minOf(SLEEP_TIMED_FADE_OUT_MS, (durationMs / 2L).coerceAtLeast(1_000L))
+
+        PlaybackRuntimeBridge.updateSleepTimer(
+            SleepTimerState(
+                mode = SleepTimerMode.TIMED,
+                remainingMs = durationMs,
+                isFadingOut = false
+            )
+        )
+
+        sleepTimerJob = serviceScope?.launch {
+            while (isActive) {
+                val remaining = (endElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                val fading = remaining in 1L..fadeWindowMs
+
+                PlaybackRuntimeBridge.updateSleepTimer(
+                    SleepTimerState(
+                        mode = SleepTimerMode.TIMED,
+                        remainingMs = remaining,
+                        isFadingOut = fading
+                    )
+                )
+
+                if (remaining <= 0L) {
+                    volumeFadeJob?.cancel()
+                    player.pause()
+                    player.volume = 1f
+                    PlaybackRuntimeBridge.updateSleepTimer(SleepTimerState())
+                    break
+                }
+
+                if (fading && player.isPlaying) {
+                    val linear = (remaining.toFloat() / fadeWindowMs.toFloat()).coerceIn(0f, 1f)
+                    player.volume = linear.pow(1.4f)
+                    delay(100L)
+                } else {
+                    if (!fading && volumeFadeJob?.isActive != true && player.volume < 0.99f) {
+                        player.volume = 1f
+                    }
+                    delay(500L)
+                }
+            }
+        }
+    }
+
+    private fun startEndOfTrackSleepTimer() {
+        val player = exoPlayer ?: return
+        cancelSleepTimer(restoreVolume = true)
+
+        player.pauseAtEndOfMediaItems = true
+        PlaybackRuntimeBridge.updateSleepTimer(
+            SleepTimerState(
+                mode = SleepTimerMode.END_OF_TRACK,
+                remainingMs = 0L,
+                isFadingOut = false
+            )
+        )
+
+        sleepTimerJob = serviceScope?.launch {
+            while (isActive) {
+                val rawDur = player.duration
+                val speed = player.playbackParameters.speed.coerceAtLeast(0.5f)
+                val remainingTrackMs = if (rawDur != C.TIME_UNSET && rawDur > 0L) {
+                    ((rawDur - player.currentPosition).coerceAtLeast(0L) / speed).toLong()
+                } else {
+                    0L
+                }
+
+                val canFade = rawDur != C.TIME_UNSET && rawDur > 15_000L
+                val fading = canFade && player.isPlaying && remainingTrackMs in 1L..SLEEP_EOT_FADE_OUT_MS
+
+                PlaybackRuntimeBridge.updateSleepTimer(
+                    SleepTimerState(
+                        mode = SleepTimerMode.END_OF_TRACK,
+                        remainingMs = remainingTrackMs,
+                        isFadingOut = fading
+                    )
+                )
+
+                if (fading) {
+                    val linear = (remainingTrackMs.toFloat() / SLEEP_EOT_FADE_OUT_MS.toFloat())
+                        .coerceIn(0f, 1f)
+                    player.volume = linear.pow(1.3f)
+                    delay(100L)
+                } else {
+                    if (volumeFadeJob?.isActive != true && player.volume < 0.99f) {
+                        player.volume = 1f
+                    }
+                    delay(400L)
+                }
+            }
+        }
+    }
+
+    private fun cancelSleepTimer(restoreVolume: Boolean) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        exoPlayer?.let { player ->
+            player.pauseAtEndOfMediaItems = false
+            if (restoreVolume && volumeFadeJob?.isActive != true) {
+                player.volume = 1f
+            }
+        }
+        PlaybackRuntimeBridge.updateSleepTimer(SleepTimerState())
+    }
+
+    private fun computeSleepTimerVolumeMultiplier(): Float {
+        val state = PlaybackRuntimeBridge.sleepTimerState.value
+        if (!state.isFadingOut) return 1f
+        val window = if (state.mode == SleepTimerMode.END_OF_TRACK) {
+            SLEEP_EOT_FADE_OUT_MS
+        } else {
+            SLEEP_TIMED_FADE_OUT_MS
+        }
+        return (state.remainingMs.toFloat() / window.toFloat()).coerceIn(0.05f, 1f)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return mediaSession
     }
@@ -159,12 +561,22 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        cancelSleepTimer(restoreVolume = false)
+        volumeFadeJob?.cancel()
+        gaplessPauseJob?.cancel()
+        audioEffectsManager?.release()
+        audioEffectsManager = null
+        PlaybackRuntimeBridge.updateAudioSessionId(0)
+
         mediaSession?.run {
-            player.removeListener(backgroundErrorListener)
+            player.removeListener(playerListener)
             player.release()
             release()
             mediaSession = null
         }
+        exoPlayer = null
+        serviceScope?.cancel()
+        serviceScope = null
         bitmapExecutor?.shutdownNow()
         bitmapExecutor = null
         super.onDestroy()
@@ -229,6 +641,17 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        const val CMD_SET_SLEEP_TIMER = "app.sideb.player.CMD_SET_SLEEP_TIMER"
+        const val CMD_CANCEL_SLEEP_TIMER = "app.sideb.player.CMD_CANCEL_SLEEP_TIMER"
+        const val CMD_SMOOTH_TOGGLE_PLAY_PAUSE = "app.sideb.player.CMD_SMOOTH_TOGGLE_PLAY_PAUSE"
+        const val ARG_DURATION_MS = "arg_duration_ms"
+        const val ARG_END_OF_TRACK = "arg_end_of_track"
+
         private const val MAX_CONSECUTIVE_ERRORS = 3
+        private const val SMOOTH_PAUSE_FADE_MS = 320L
+        private const val SMOOTH_PLAY_FADE_MS = 380L
+        private const val NON_GAPLESS_GAP_MS = 320L
+        private const val SLEEP_TIMED_FADE_OUT_MS = 10_000L
+        private const val SLEEP_EOT_FADE_OUT_MS = 4_000L
     }
 }
