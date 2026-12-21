@@ -3,16 +3,29 @@ name: Build Side B APK
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - '*.zip'
+  workflow_run:
+    workflows: [ "Auto Unpack ZIP" ]
+    types:
+      - completed
   workflow_dispatch:
+
+concurrency:
+  group: build-sideb-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-debug:
     name: Verify & Assemble Side B APK
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
