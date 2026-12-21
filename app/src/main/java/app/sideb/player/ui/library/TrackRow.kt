@@ -37,9 +37,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.sideb.player.R
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
@@ -190,6 +192,8 @@ fun TrackActionsSheet(
     track: Track,
     onPlayNext: () -> Unit,
     onAddToQueueEnd: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
     onNavigateToFolder: () -> Unit,
     onShare: () -> Unit,
     onHideTrack: () -> Unit,
@@ -236,23 +240,42 @@ fun TrackActionsSheet(
 
             TrackActionRow(
                 icon = SideBIcons.PlaylistPlay,
-                label = "Играть следующим",
+                label = stringResource(R.string.action_play_next),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onPlayNext()
                 }
             )
             TrackActionRow(
-                icon = SideBIcons.PlaylistAdd,
-                label = "В конец очереди",
+                icon = SideBIcons.QueueMusic,
+                label = stringResource(R.string.action_add_to_queue_end),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAddToQueueEnd()
                 }
             )
             TrackActionRow(
+                icon = SideBIcons.PlaylistAdd,
+                label = stringResource(R.string.action_add_to_playlist),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAddToPlaylist()
+                }
+            )
+            if (onRemoveFromPlaylist != null) {
+                TrackActionRow(
+                    icon = SideBIcons.DeleteOutline,
+                    label = stringResource(R.string.action_remove_from_playlist),
+                    tint = Color(0xFFE57373),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRemoveFromPlaylist()
+                    }
+                )
+            }
+            TrackActionRow(
                 icon = SideBIcons.FolderOpen,
-                label = "Перейти в папку",
+                label = stringResource(R.string.action_go_to_folder),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onNavigateToFolder()
@@ -260,7 +283,7 @@ fun TrackActionsSheet(
             )
             TrackActionRow(
                 icon = SideBIcons.Share,
-                label = "Поделиться",
+                label = stringResource(R.string.action_share),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onShare()
@@ -268,7 +291,7 @@ fun TrackActionsSheet(
             )
             TrackActionRow(
                 icon = SideBIcons.Info,
-                label = "Сведения о файле",
+                label = stringResource(R.string.track_details_title),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onShowDetails()
@@ -276,7 +299,7 @@ fun TrackActionsSheet(
             )
             TrackActionRow(
                 icon = SideBIcons.VisibilityOff,
-                label = "Скрыть трек",
+                label = stringResource(R.string.action_hide_track),
                 tint = Color(0xFFE57373),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
