@@ -7,9 +7,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -70,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -115,6 +118,10 @@ fun LibraryScreen(
     onNavigateToFolder: (String) -> Unit,
     onCloseFolder: () -> Unit,
     onOpenFavoritesPlaylist: () -> Unit,
+    onOpenRecentlyPlayed: () -> Unit,
+    onOpenMostPlayed: () -> Unit,
+    onClearRecentHistory: () -> Unit,
+    onClearPlayStats: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onClosePlaylist: () -> Unit,
     onCreatePlaylist: (String, String?) -> Unit,
@@ -128,6 +135,8 @@ fun LibraryScreen(
     onSearchQueryChange: (String) -> Unit,
     onSetSortOption: (TrackSortOption) -> Unit,
     onToggleShortTracks: (Boolean) -> Unit,
+    onToggleAmoledMode: (Boolean) -> Unit,
+    onToggleDynamicColors: (Boolean) -> Unit,
     onApplyFolders: (Set<String>) -> Unit,
     onResetFolders: () -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -455,6 +464,66 @@ fun LibraryScreen(
                                     }
                                 }
 
+                                uiState.isOpenedPlaylistRecent -> {
+                                    if (uiState.recentlyPlayedTracks.isEmpty()) {
+                                        EmptyLibraryCard(
+                                            title = stringResource(R.string.empty_recent_title),
+                                            subtitle = stringResource(R.string.empty_recent_subtitle),
+                                            actionLabel = stringResource(R.string.action_go_to_tracks),
+                                            onAction = { onSelectTab(LibraryTab.TRACKS) }
+                                        )
+                                    } else {
+                                        HistoryStatsTracksContent(
+                                            tracks = uiState.recentlyPlayedTracks,
+                                            trackPlayCounts = null,
+                                            clearActionLabel = stringResource(R.string.action_clear_history),
+                                            favoriteTrackKeys = uiState.favoriteTrackKeys,
+                                            playbackState = playbackState,
+                                            imageLoader = imageLoader,
+                                            listState = openedPlaylistListState,
+                                            onShuffleAll = {
+                                                onPlayShuffled(uiState.recentlyPlayedTracks, "recent")
+                                            },
+                                            onClearAction = onClearRecentHistory,
+                                            onPlayTrackAt = { index ->
+                                                onPlayTracks(uiState.recentlyPlayedTracks, index, "recent")
+                                            },
+                                            onToggleFavorite = onToggleFavorite,
+                                            onOpenTrackMenu = { actionMenuTrack = it }
+                                        )
+                                    }
+                                }
+
+                                uiState.isOpenedPlaylistMostPlayed -> {
+                                    if (uiState.mostPlayedTracks.isEmpty()) {
+                                        EmptyLibraryCard(
+                                            title = stringResource(R.string.empty_most_played_title),
+                                            subtitle = stringResource(R.string.empty_most_played_subtitle),
+                                            actionLabel = stringResource(R.string.action_go_to_tracks),
+                                            onAction = { onSelectTab(LibraryTab.TRACKS) }
+                                        )
+                                    } else {
+                                        HistoryStatsTracksContent(
+                                            tracks = uiState.mostPlayedTracks,
+                                            trackPlayCounts = uiState.trackPlayCounts,
+                                            clearActionLabel = stringResource(R.string.action_clear_stats),
+                                            favoriteTrackKeys = uiState.favoriteTrackKeys,
+                                            playbackState = playbackState,
+                                            imageLoader = imageLoader,
+                                            listState = openedPlaylistListState,
+                                            onShuffleAll = {
+                                                onPlayShuffled(uiState.mostPlayedTracks, "most_played")
+                                            },
+                                            onClearAction = onClearPlayStats,
+                                            onPlayTrackAt = { index ->
+                                                onPlayTracks(uiState.mostPlayedTracks, index, "most_played")
+                                            },
+                                            onToggleFavorite = onToggleFavorite,
+                                            onOpenTrackMenu = { actionMenuTrack = it }
+                                        )
+                                    }
+                                }
+
                                 uiState.openedPlaylistId != null -> {
                                     val openedSummary = uiState.playlists.firstOrNull {
                                         it.id == uiState.openedPlaylistId
@@ -509,6 +578,8 @@ fun LibraryScreen(
                                 else -> {
                                     PlaylistsOverviewContent(
                                         favoriteTracks = uiState.favoriteTracks,
+                                        recentCount = uiState.recentlyPlayedTracks.size,
+                                        mostPlayedCount = uiState.mostPlayedTracks.size,
                                         playlists = uiState.playlists,
                                         imageLoader = imageLoader,
                                         listState = playlistsOverviewListState,
@@ -521,6 +592,14 @@ fun LibraryScreen(
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 onPlayShuffled(uiState.favoriteTracks, "favorites_quick")
                                             }
+                                        },
+                                        onOpenRecentlyPlayed = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onOpenRecentlyPlayed()
+                                        },
+                                        onOpenMostPlayed = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onOpenMostPlayed()
                                         },
                                         onCreatePlaylistClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -551,7 +630,11 @@ fun LibraryScreen(
             whitelistConfigured = uiState.whitelistConfigured,
             allowedFolders = uiState.allowedFolders,
             showShortTracks = uiState.showShortTracks,
+            amoledMode = uiState.amoledMode,
+            dynamicColorsEnabled = uiState.dynamicColorsEnabled,
             onToggleShortTracks = onToggleShortTracks,
+            onToggleAmoledMode = onToggleAmoledMode,
+            onToggleDynamicColors = onToggleDynamicColors,
             onApply = onApplyFolders,
             onResetToAll = onResetFolders,
             onDismiss = { showFolderSheet = false }
@@ -575,6 +658,8 @@ fun LibraryScreen(
             !uiState.isSearchActive &&
             uiState.selectedTab == LibraryTab.PLAYLISTS &&
             !uiState.isOpenedPlaylistFavorites &&
+            !uiState.isOpenedPlaylistRecent &&
+            !uiState.isOpenedPlaylistMostPlayed &&
             uiState.openedPlaylistId != null
         ) {
             uiState.playlists.firstOrNull { it.id == uiState.openedPlaylistId }
@@ -748,11 +833,15 @@ fun LibraryScreen(
 @Composable
 private fun PlaylistsOverviewContent(
     favoriteTracks: List<Track>,
+    recentCount: Int,
+    mostPlayedCount: Int,
     playlists: List<PlaylistSummary>,
     imageLoader: ImageLoader,
     listState: LazyListState,
     onOpenFavorites: () -> Unit,
     onShuffleFavorites: () -> Unit,
+    onOpenRecentlyPlayed: () -> Unit,
+    onOpenMostPlayed: () -> Unit,
     onCreatePlaylistClick: () -> Unit,
     onOpenPlaylist: (PlaylistSummary) -> Unit,
     onOpenPlaylistMenu: (PlaylistSummary) -> Unit
@@ -761,6 +850,16 @@ private fun PlaylistsOverviewContent(
         R.plurals.tracks_count,
         favoriteTracks.size,
         favoriteTracks.size
+    )
+    val recentCountLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        recentCount,
+        recentCount
+    )
+    val mostPlayedCountLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        mostPlayedCount,
+        mostPlayedCount
     )
 
     LazyColumn(
@@ -841,6 +940,29 @@ private fun PlaylistsOverviewContent(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+            }
+        }
+
+        item(key = "history_stats_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SmartCollectionCard(
+                    title = stringResource(R.string.recently_played_short),
+                    subtitle = recentCountLabel,
+                    icon = SideBIcons.History,
+                    onClick = onOpenRecentlyPlayed,
+                    modifier = Modifier.weight(1f)
+                )
+
+                SmartCollectionCard(
+                    title = stringResource(R.string.most_played_short),
+                    subtitle = mostPlayedCountLabel,
+                    icon = SideBIcons.BarChart,
+                    onClick = onOpenMostPlayed,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -971,6 +1093,332 @@ private fun PlaylistsOverviewContent(
                     IconButton(
                         onClick = { onOpenPlaylistMenu(summary) },
                         modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.MoreVert,
+                            contentDescription = null,
+                            tint = SideBColors.TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartCollectionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(SideBColors.SurfaceCard)
+            .border(1.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(SideBColors.SurfaceElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = SideBColors.Accent,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = SideBColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = SideBColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryStatsTracksContent(
+    tracks: List<Track>,
+    trackPlayCounts: Map<String, Int>?,
+    clearActionLabel: String,
+    favoriteTrackKeys: Set<String>,
+    playbackState: PlaybackUiState,
+    imageLoader: ImageLoader,
+    listState: LazyListState,
+    onShuffleAll: () -> Unit,
+    onClearAction: () -> Unit,
+    onPlayTrackAt: (Int) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onOpenTrackMenu: (Track) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val canShuffle = tracks.size >= 2
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "history_stats_actions") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (canShuffle) SideBColors.AccentDim else SideBColors.SurfaceCard
+                        )
+                        .border(
+                            1.dp,
+                            if (canShuffle) {
+                                SideBColors.Accent.copy(alpha = 0.4f)
+                            } else {
+                                SideBColors.Outline
+                            },
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable(enabled = canShuffle) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onShuffleAll()
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = SideBIcons.Shuffle,
+                        contentDescription = null,
+                        tint = if (canShuffle) SideBColors.Accent else SideBColors.TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.action_shuffle),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canShuffle) SideBColors.Accent else SideBColors.TextMuted,
+                        maxLines = 1
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SideBColors.SurfaceCard)
+                        .border(1.dp, SideBColors.Outline, RoundedCornerShape(14.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onClearAction()
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = SideBIcons.DeleteOutline,
+                        contentDescription = null,
+                        tint = SideBColors.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = clearActionLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SideBColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        itemsIndexed(
+            items = tracks,
+            key = { _, track -> track.stableKey }
+        ) { index, track ->
+            val isFavorite = track.stableKey in favoriteTrackKeys
+            val isCurrent = playbackState.currentTrackKey == track.stableKey
+            val playCount = trackPlayCounts?.get(track.stableKey)
+
+            if (playCount == null) {
+                TrackRow(
+                    track = track,
+                    isFavorite = isFavorite,
+                    isCurrent = isCurrent,
+                    isPlaying = isCurrent && playbackState.isPlaying,
+                    showFolderSubtitle = false,
+                    imageLoader = imageLoader,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPlayTrackAt(index)
+                    },
+                    onToggleFavorite = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleFavorite(track.stableKey)
+                    },
+                    onOpenMenu = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onOpenTrackMenu(track)
+                    }
+                )
+            } else {
+                val containerColor = if (isCurrent) SideBColors.SurfaceElevated else SideBColors.SurfaceCard
+                val borderColor = if (isCurrent) SideBColors.Accent.copy(alpha = 0.5f) else Color.Transparent
+                val playsLabel = pluralStringResource(R.plurals.plays_count, playCount, playCount)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(containerColor)
+                        .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+                        .combinedClickable(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPlayTrackAt(index)
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onOpenTrackMenu(track)
+                            }
+                        )
+                        .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SideBColors.SurfaceElevated)
+                            .border(1.dp, SideBColors.Outline, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.MusicNote,
+                            contentDescription = null,
+                            tint = SideBColors.TextMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        AsyncImage(
+                            model = remember(track.stableKey) {
+                                TrackArtwork(track.contentUri, track.albumId)
+                            },
+                            contentDescription = null,
+                            imageLoader = imageLoader,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isCurrent) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0x990E0F12)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) {
+                                        SideBIcons.GraphicEq
+                                    } else {
+                                        SideBIcons.Pause
+                                    },
+                                    contentDescription = null,
+                                    tint = SideBColors.Accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isCurrent) SideBColors.Accent else SideBColors.TextPrimary,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SideBColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = " · ${formatDuration(track.durationMs)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SideBColors.TextMuted,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SideBColors.AccentDim)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = playsLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SideBColors.Accent,
+                            maxLines = 1
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpenTrackMenu(track)
+                        },
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = SideBIcons.MoreVert,
