@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,7 @@ import app.sideb.player.R
 import app.sideb.player.data.AudioSettings
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
+import app.sideb.player.ui.theme.ArtworkColorExtractor
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -83,7 +87,8 @@ data class PlaybackUiState(
     val sleepTimer: SleepTimerState = SleepTimerState(),
     val audioSettings: AudioSettings = AudioSettings(),
     val audioSessionId: Int = 0,
-    val equalizerHardwareInfo: EqualizerHardwareInfo = EqualizerHardwareInfo()
+    val equalizerHardwareInfo: EqualizerHardwareInfo = EqualizerHardwareInfo(),
+    val dynamicAccentColor: Color? = null
 ) {
     val hasActiveTrack: Boolean
         get() = currentTrackId != null
@@ -117,6 +122,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var mediaController: MediaController? = null
     private var progressTickerJob: Job? = null
     private var queueLoadJob: Job? = null
+    private var accentExtractJob: Job? = null
+    private var playRecordJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
 
     private var isBatchLoadingQueue = false
@@ -128,6 +135,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lastPersistElapsedMs = 0L
     private var consecutiveErrorCount = 0
     private var hasAttemptedRestore = false
+
+    private var dynamicColorsEnabled = true
+    private var lastAccentTrackUri: Uri? = null
+    private var lastRecordedPlayUid = -1L
+    private var pendingRecordUid = -1L
 
     private val uidGenerator = AtomicLong(1L)
 
@@ -141,13 +153,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 consecutiveErrorCount = 0
+                mediaController?.let { schedulePlayRecordIfNeeded(it) }
             } else {
+                playRecordJob?.cancel()
+                pendingRecordUid = -1L
                 persistPlaybackStateNow()
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            playRecordJob?.cancel()
+            pendingRecordUid = -1L
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                lastRecordedPlayUid = -1L
+            }
             persistPlaybackStateNow()
+            mediaController?.let { controller ->
+                if (controller.isPlaying) {
+                    schedulePlayRecordIfNeeded(controller)
+                }
+            }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -180,6 +205,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }
+        }
+
+        viewModelScope.launch {
+            preferences.preferencesFlow
+                .map { it.dynamicColorsEnabled }
+                .distinctUntilChanged()
+                .collectLatest { enabled ->
+                    dynamicColorsEnabled = enabled
+                    refreshDynamicAccent(
+                        trackUri = _uiState.value.currentTrackUri,
+                        force = true
+                    )
+                }
         }
 
         viewModelScope.launch {
@@ -871,6 +909,62 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         syncStateFromPlayer(controller, refreshQueue = true)
     }
 
+    private fun refreshDynamicAccent(trackUri: Uri?, force: Boolean) {
+        if (!dynamicColorsEnabled || trackUri == null) {
+            accentExtractJob?.cancel()
+            lastAccentTrackUri = null
+            _uiState.update { it.copy(dynamicAccentColor = null) }
+            return
+        }
+
+        if (!force && trackUri == lastAccentTrackUri) return
+        lastAccentTrackUri = trackUri
+
+        accentExtractJob?.cancel()
+        accentExtractJob = viewModelScope.launch {
+            val extracted = runCatching {
+                ArtworkColorExtractor.extractAccentColor(getApplication(), trackUri)
+            }.getOrNull()
+
+            if (dynamicColorsEnabled && _uiState.value.currentTrackUri == trackUri) {
+                _uiState.update { it.copy(dynamicAccentColor = extracted) }
+            }
+        }
+    }
+
+    private fun schedulePlayRecordIfNeeded(player: Player) {
+        if (!player.isPlaying) return
+        val item = player.currentMediaItem ?: return
+        val stableKey = item.mediaMetadata.extras?.getString(EXTRA_STABLE_KEY)
+            ?.takeIf { it.isNotBlank() }
+            ?: return
+        val uid = extractItemUid(item, player.currentMediaItemIndex)
+
+        if (uid == lastRecordedPlayUid) return
+        if (playRecordJob?.isActive == true && pendingRecordUid == uid) return
+
+        val rawDur = player.duration
+        val delayMs = if (rawDur != C.TIME_UNSET && rawDur > 0L) {
+            minOf(PLAY_RECORD_DELAY_MS, (rawDur / 2L).coerceAtLeast(800L))
+        } else {
+            PLAY_RECORD_DELAY_MS
+        }
+
+        playRecordJob?.cancel()
+        pendingRecordUid = uid
+        playRecordJob = viewModelScope.launch {
+            delay(delayMs)
+            val currentPlayer = mediaController ?: return@launch
+            val currentItem = currentPlayer.currentMediaItem ?: return@launch
+            val currentUid = extractItemUid(currentItem, currentPlayer.currentMediaItemIndex)
+            if (currentPlayer.isPlaying && currentUid == uid) {
+                lastRecordedPlayUid = uid
+                pendingRecordUid = -1L
+                preferences.recordTrackPlay(stableKey)
+            }
+        }
+    }
+
     private fun persistPlaybackStateNow() {
         val controller = mediaController ?: return
         val item = controller.currentMediaItem ?: return
@@ -1007,6 +1101,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
+        refreshDynamicAccent(trackUri = trackUri, force = false)
+        if (isPlaying) {
+            schedulePlayRecordIfNeeded(player)
+        }
         updateProgressTicker(isPlaying)
     }
 
@@ -1106,6 +1204,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistPlaybackStateNow()
         queueLoadJob?.cancel()
         progressTickerJob?.cancel()
+        accentExtractJob?.cancel()
+        playRecordJob?.cancel()
         mediaController?.removeListener(playerListener)
         mediaController = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
@@ -1124,6 +1224,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private const val QUEUE_BATCH_SIZE = 200
         private const val PLAY_DEBOUNCE_MS = 280L
         private const val PERIODIC_PERSIST_MS = 10_000L
+        private const val PLAY_RECORD_DELAY_MS = 3_000L
         private const val MAX_CONSECUTIVE_ERRORS = 3
         private const val PREVIOUS_THRESHOLD_MS = 3_000L
     }
