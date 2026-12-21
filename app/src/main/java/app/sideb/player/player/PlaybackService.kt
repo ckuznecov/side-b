@@ -15,6 +15,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -295,8 +296,8 @@ class PlaybackService : MediaSessionService() {
         serviceScope = scope
 
         val spectrumSink = AudioSpectrumSink(
-            isActiveProvider = PlaybackRuntimeBridge::isVisualizerActive,
-            onBandsUpdated = PlaybackRuntimeBridge::updateVisualizerBars
+            isActiveProvider = { PlaybackRuntimeBridge.isVisualizerActive() },
+            onBandsUpdated = { bars -> PlaybackRuntimeBridge.updateVisualizerBars(bars) }
         )
 
         val renderersFactory = object : DefaultRenderersFactory(this@PlaybackService) {
@@ -308,7 +309,7 @@ class PlaybackService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(TeeAudioProcessor(spectrumSink))
+                    .setAudioProcessors(arrayOf<AudioProcessor>(TeeAudioProcessor(spectrumSink)))
                     .build()
             }
         }
