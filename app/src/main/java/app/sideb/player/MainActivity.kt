@@ -367,6 +367,17 @@ private fun SideBApp(
                     onMoveQueueItem = playerViewModel::moveQueueItem,
                     onRemoveQueueItem = playerViewModel::removeFromQueue,
                     onRestoreQueueItem = playerViewModel::restoreToQueue,
+                    onSetSleepTimerMinutes = playerViewModel::setSleepTimerMinutes,
+                    onSetSleepTimerEndOfTrack = playerViewModel::setSleepTimerEndOfTrack,
+                    onCancelSleepTimer = playerViewModel::cancelSleepTimer,
+                    onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
+                    onSetSmoothFadeEnabled = playerViewModel::setSmoothFadeEnabled,
+                    onSetGaplessEnabled = playerViewModel::setGaplessEnabled,
+                    onSetEqualizerEnabled = playerViewModel::setEqualizerEnabled,
+                    onSelectEqualizerPreset = playerViewModel::selectEqualizerPreset,
+                    onSetEqualizerBandLevel = playerViewModel::setEqualizerBandLevel,
+                    onResetEqualizer = playerViewModel::resetEqualizer,
+                    onOpenSystemEqualizer = { playerViewModel.openSystemEqualizer(context) },
                     onNavigateToFolder = { folderPath ->
                         skipNextExitAnimation = false
                         showNowPlaying = false
