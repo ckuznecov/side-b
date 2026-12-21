@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -28,6 +29,24 @@ data class PlaybackSnapshot(
     val lastRepeatMode: Int = 0
 )
 
+data class AudioSettings(
+    val playbackSpeed: Float = 1.0f,
+    val smoothFadeEnabled: Boolean = true,
+    val gaplessEnabled: Boolean = true,
+    val equalizerEnabled: Boolean = false,
+    val equalizerPresetId: String = DEFAULT_EQ_PRESET_ID,
+    val equalizerBandLevelsMb: List<Int> = DEFAULT_EQ_BANDS
+) {
+    companion object {
+        const val MIN_SPEED = 0.5f
+        const val MAX_SPEED = 2.0f
+        const val DEFAULT_EQ_PRESET_ID = "flat"
+        const val CUSTOM_EQ_PRESET_ID = "custom"
+        const val EQ_BAND_COUNT = 5
+        val DEFAULT_EQ_BANDS = List(EQ_BAND_COUNT) { 0 }
+    }
+}
+
 data class LibraryPreferences(
     val whitelistConfigured: Boolean = false,
     val allowedFolders: Set<String> = emptySet(),
@@ -36,7 +55,8 @@ data class LibraryPreferences(
     val playlists: List<Playlist> = emptyList(),
     val showShortTracks: Boolean = false,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
-    val playbackSnapshot: PlaybackSnapshot = PlaybackSnapshot()
+    val playbackSnapshot: PlaybackSnapshot = PlaybackSnapshot(),
+    val audioSettings: AudioSettings = AudioSettings()
 )
 
 class PreferencesRepository(context: Context) {
@@ -55,9 +75,18 @@ class PreferencesRepository(context: Context) {
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val LAST_QUEUE_SOURCE_ID = stringPreferencesKey("last_queue_source_id")
         val LAST_REPEAT_MODE = intPreferencesKey("last_repeat_mode")
+
+        val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val SMOOTH_FADE_ENABLED = booleanPreferencesKey("smooth_fade_enabled")
+        val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
+        val EQUALIZER_ENABLED = booleanPreferencesKey("equalizer_enabled")
+        val EQUALIZER_PRESET_ID = stringPreferencesKey("equalizer_preset_id")
+        val EQUALIZER_BANDS = stringPreferencesKey("equalizer_bands_mb")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
+        val rawSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f
+        val safeSpeed = rawSpeed.coerceIn(AudioSettings.MIN_SPEED, AudioSettings.MAX_SPEED)
         LibraryPreferences(
             whitelistConfigured = prefs[Keys.WHITELIST_CONFIGURED] ?: false,
             allowedFolders = prefs[Keys.ALLOWED_FOLDERS].orEmpty(),
@@ -71,9 +100,21 @@ class PreferencesRepository(context: Context) {
                 lastPositionMs = (prefs[Keys.LAST_POSITION_MS] ?: 0L).coerceAtLeast(0L),
                 lastQueueSourceId = prefs[Keys.LAST_QUEUE_SOURCE_ID],
                 lastRepeatMode = prefs[Keys.LAST_REPEAT_MODE] ?: 0
+            ),
+            audioSettings = AudioSettings(
+                playbackSpeed = safeSpeed,
+                smoothFadeEnabled = prefs[Keys.SMOOTH_FADE_ENABLED] ?: true,
+                gaplessEnabled = prefs[Keys.GAPLESS_ENABLED] ?: true,
+                equalizerEnabled = prefs[Keys.EQUALIZER_ENABLED] ?: false,
+                equalizerPresetId = prefs[Keys.EQUALIZER_PRESET_ID]
+                    ?.takeIf { it.isNotBlank() }
+                    ?: AudioSettings.DEFAULT_EQ_PRESET_ID,
+                equalizerBandLevelsMb = decodeEqualizerBands(prefs[Keys.EQUALIZER_BANDS])
             )
         )
     }
+
+    val audioSettingsFlow: Flow<AudioSettings> = preferencesFlow.map { it.audioSettings }
 
     suspend fun readPlaybackSnapshot(): PlaybackSnapshot {
         return preferencesFlow.first().playbackSnapshot
@@ -234,6 +275,58 @@ class PreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun setPlaybackSpeed(speed: Float) {
+        val safe = speed.coerceIn(AudioSettings.MIN_SPEED, AudioSettings.MAX_SPEED)
+        dataStore.edit { prefs ->
+            prefs[Keys.PLAYBACK_SPEED] = safe
+        }
+    }
+
+    suspend fun setSmoothFadeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SMOOTH_FADE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setGaplessEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.GAPLESS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setEqualizerEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.EQUALIZER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun applyEqualizerPreset(presetId: String, bandLevelsMb: List<Int>) {
+        val normalized = normalizeBandLevels(bandLevelsMb)
+        dataStore.edit { prefs ->
+            prefs[Keys.EQUALIZER_ENABLED] = true
+            prefs[Keys.EQUALIZER_PRESET_ID] = presetId
+            prefs[Keys.EQUALIZER_BANDS] = normalized.joinToString(",")
+        }
+    }
+
+    suspend fun updateEqualizerBand(bandIndex: Int, levelMb: Int) {
+        if (bandIndex !in 0 until AudioSettings.EQ_BAND_COUNT) return
+        dataStore.edit { prefs ->
+            val current = decodeEqualizerBands(prefs[Keys.EQUALIZER_BANDS]).toMutableList()
+            current[bandIndex] = levelMb.coerceIn(-1500, 1500)
+            prefs[Keys.EQUALIZER_ENABLED] = true
+            prefs[Keys.EQUALIZER_PRESET_ID] = AudioSettings.CUSTOM_EQ_PRESET_ID
+            prefs[Keys.EQUALIZER_BANDS] = current.joinToString(",")
+        }
+    }
+
+    suspend fun resetEqualizer() {
+        dataStore.edit { prefs ->
+            prefs[Keys.EQUALIZER_PRESET_ID] = AudioSettings.DEFAULT_EQ_PRESET_ID
+            prefs[Keys.EQUALIZER_BANDS] = AudioSettings.DEFAULT_EQ_BANDS.joinToString(",")
+        }
+    }
+
     suspend fun savePlaybackSnapshot(
         trackKey: String?,
         positionMs: Long,
@@ -312,5 +405,17 @@ class PreferencesRepository(context: Context) {
             array.put(obj)
         }
         return array.toString()
+    }
+
+    private fun decodeEqualizerBands(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return AudioSettings.DEFAULT_EQ_BANDS
+        val parsed = raw.split(",").mapNotNull { it.trim().toIntOrNull() }
+        return normalizeBandLevels(parsed)
+    }
+
+    private fun normalizeBandLevels(levels: List<Int>): List<Int> {
+        return List(AudioSettings.EQ_BAND_COUNT) { idx ->
+            levels.getOrElse(idx) { 0 }.coerceIn(-1500, 1500)
+        }
     }
 }
