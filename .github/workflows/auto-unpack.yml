@@ -1,0 +1,60 @@
+name: Auto Unpack ZIP
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - '*.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    name: Unpack uploaded ZIP into repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Unpack ZIP archives and commit
+        run: |
+          set -e
+          shopt -s nullglob
+
+          zips=( *.zip )
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No ZIP files in repository root."
+            exit 0
+          fi
+
+          unpacked_list=""
+          for zipfile in "${zips[@]}"; do
+            echo "Unpacking $zipfile..."
+            unzip -o "$zipfile" -d .
+            rm -f "$zipfile"
+            unpacked_list="${unpacked_list}${zipfile}, "
+          done
+
+          rm -rf __MACOSX
+          find . -name ".DS_Store" -delete
+
+          # Защита: GITHUB_TOKEN не может пушить изменения в .github/workflows
+          git checkout -- .github/workflows 2>/dev/null || true
+          git clean -fd .github/workflows 2>/dev/null || true
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          summary="${unpacked_list%, }"
+          git commit -m "Unpack ${summary}"
+          git push origin HEAD:main
