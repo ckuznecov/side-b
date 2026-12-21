@@ -76,8 +76,10 @@ import androidx.media3.common.Player
 import app.sideb.player.R
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
+import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.player.RemovedQueueEntry
+import app.sideb.player.player.SleepTimerMode
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
@@ -86,6 +88,7 @@ import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -106,6 +109,17 @@ fun NowPlayingScreen(
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Int) -> RemovedQueueEntry?,
     onRestoreQueueItem: (RemovedQueueEntry) -> Unit,
+    onSetSleepTimerMinutes: (Int) -> Unit,
+    onSetSleepTimerEndOfTrack: () -> Unit,
+    onCancelSleepTimer: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSmoothFadeEnabled: (Boolean) -> Unit,
+    onSetGaplessEnabled: (Boolean) -> Unit,
+    onSetEqualizerEnabled: (Boolean) -> Unit,
+    onSelectEqualizerPreset: (BuiltInEqPreset) -> Unit,
+    onSetEqualizerBandLevel: (Int, Int) -> Unit,
+    onResetEqualizer: () -> Unit,
+    onOpenSystemEqualizer: () -> Unit,
     onNavigateToFolder: (String) -> Unit,
     onDismiss: () -> Unit,
     onDismissBySwipe: () -> Unit
@@ -127,6 +141,9 @@ fun NowPlayingScreen(
 
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showTrackDetails by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }
+    var showAudioSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
@@ -140,7 +157,14 @@ fun NowPlayingScreen(
         isScrubbing = false
     }
 
-    BackHandler(enabled = !showQueueSheet && !showTrackDetails && !showMoreMenu) {
+    BackHandler(
+        enabled = !showQueueSheet &&
+            !showTrackDetails &&
+            !showSleepTimerSheet &&
+            !showAudioSettingsSheet &&
+            !showEqualizerSheet &&
+            !showMoreMenu
+    ) {
         onDismiss()
     }
 
@@ -233,6 +257,10 @@ fun NowPlayingScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDismiss()
                     },
+                    onOpenSleepTimer = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showSleepTimerSheet = true
+                    },
                     onToggleMoreMenu = { showMoreMenu = it },
                     onAddToPlaylist = {
                         showMoreMenu = false
@@ -307,6 +335,9 @@ fun NowPlayingScreen(
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipNext = onSkipNext,
                                 onCycleRepeat = onCycleRepeat,
+                                onOpenSleepTimer = { showSleepTimerSheet = true },
+                                onOpenAudioSettings = { showAudioSettingsSheet = true },
+                                onOpenEqualizer = { showEqualizerSheet = true },
                                 onOpenQueue = openQueueSheet
                             )
                         }
@@ -349,6 +380,9 @@ fun NowPlayingScreen(
                         onTogglePlayPause = onTogglePlayPause,
                         onSkipNext = onSkipNext,
                         onCycleRepeat = onCycleRepeat,
+                        onOpenSleepTimer = { showSleepTimerSheet = true },
+                        onOpenAudioSettings = { showAudioSettingsSheet = true },
+                        onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenQueue = openQueueSheet
                     )
                 }
@@ -368,6 +402,39 @@ fun NowPlayingScreen(
             onRemoveItem = onRemoveQueueItem,
             onRestoreItem = onRestoreQueueItem,
             onDismiss = { showQueueSheet = false }
+        )
+    }
+
+    if (showSleepTimerSheet) {
+        SleepTimerSheet(
+            sleepTimer = playbackState.sleepTimer,
+            onSelectMinutes = onSetSleepTimerMinutes,
+            onSelectEndOfTrack = onSetSleepTimerEndOfTrack,
+            onCancelTimer = onCancelSleepTimer,
+            onDismiss = { showSleepTimerSheet = false }
+        )
+    }
+
+    if (showAudioSettingsSheet) {
+        AudioSettingsSheet(
+            audioSettings = playbackState.audioSettings,
+            onSetPlaybackSpeed = onSetPlaybackSpeed,
+            onSetSmoothFadeEnabled = onSetSmoothFadeEnabled,
+            onSetGaplessEnabled = onSetGaplessEnabled,
+            onDismiss = { showAudioSettingsSheet = false }
+        )
+    }
+
+    if (showEqualizerSheet) {
+        EqualizerSheet(
+            audioSettings = playbackState.audioSettings,
+            hardwareInfo = playbackState.equalizerHardwareInfo,
+            onSetEnabled = onSetEqualizerEnabled,
+            onSelectPreset = onSelectEqualizerPreset,
+            onBandLevelChange = onSetEqualizerBandLevel,
+            onReset = onResetEqualizer,
+            onOpenSystemEqualizer = onOpenSystemEqualizer,
+            onDismiss = { showEqualizerSheet = false }
         )
     }
 
@@ -391,6 +458,7 @@ private fun NowPlayingTopBar(
     playbackState: PlaybackUiState,
     showMoreMenu: Boolean,
     onCollapse: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
     onToggleMoreMenu: (Boolean) -> Unit,
     onAddToPlaylist: () -> Unit,
     onShowDetails: () -> Unit,
@@ -398,6 +466,7 @@ private fun NowPlayingTopBar(
     onShare: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val sleepTimer = playbackState.sleepTimer
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -426,12 +495,55 @@ private fun NowPlayingTopBar(
                 .weight(1f)
                 .padding(horizontal = 12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.now_playing_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = SideBColors.TextSecondary,
-                maxLines = 1
-            )
+            if (sleepTimer.isActive) {
+                val badgeText = when {
+                    sleepTimer.isFadingOut -> stringResource(R.string.sleep_timer_fading)
+                    sleepTimer.mode == SleepTimerMode.END_OF_TRACK && sleepTimer.remainingMs > 0L -> {
+                        "${stringResource(R.string.sleep_timer_end_of_track_short)} · ${formatSleepRemaining(sleepTimer.remainingMs)}"
+                    }
+                    sleepTimer.mode == SleepTimerMode.END_OF_TRACK -> {
+                        stringResource(R.string.sleep_timer_end_of_track_short)
+                    }
+                    else -> formatSleepRemaining(sleepTimer.remainingMs)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SideBColors.AccentDim)
+                        .border(
+                            1.dp,
+                            SideBColors.Accent.copy(alpha = 0.45f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable(onClick = onOpenSleepTimer)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = SideBIcons.Bedtime,
+                        contentDescription = null,
+                        tint = SideBColors.Accent,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SideBColors.Accent,
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+            } else {
+                Text(
+                    text = stringResource(R.string.now_playing_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SideBColors.TextSecondary,
+                    maxLines = 1
+                )
+            }
+
             val albumLabel = playbackState.currentAlbum
                 .takeIf { it.isNotBlank() && it != "Без альбома" }
                 ?: stringResource(R.string.app_name)
@@ -616,11 +728,19 @@ private fun NowPlayingControlsBlock(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenAudioSettings: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val verticalSpacing = if (compact) 8.dp else 14.dp
     val playButtonSize = if (compact) 64.dp else 72.dp
+
+    val sleepActive = playbackState.sleepTimer.isActive
+    val speedModified = abs(playbackState.audioSettings.playbackSpeed - 1.0f) >= 0.01f
+    val eqActive = playbackState.audioSettings.equalizerEnabled &&
+        playbackState.equalizerHardwareInfo.isSupported
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -826,28 +946,104 @@ private fun NowPlayingControlsBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp, bottom = if (compact) 2.dp else 6.dp),
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (sleepActive) SideBColors.AccentDim else SideBColors.SurfaceCard)
+                    .border(
+                        1.dp,
+                        if (sleepActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenSleepTimer()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = SideBIcons.Bedtime,
+                    contentDescription = stringResource(R.string.sleep_timer_title),
+                    tint = if (sleepActive) SideBColors.Accent else SideBColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (speedModified) SideBColors.AccentDim else SideBColors.SurfaceCard)
+                    .border(
+                        1.dp,
+                        if (speedModified) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenAudioSettings()
+                    }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = formatPlaybackSpeed(playbackState.audioSettings.playbackSpeed),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (speedModified) SideBColors.Accent else SideBColors.TextPrimary,
+                    maxLines = 1
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (eqActive) SideBColors.AccentDim else SideBColors.SurfaceCard)
+                    .border(
+                        1.dp,
+                        if (eqActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenEqualizer()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = SideBIcons.Equalizer,
+                    contentDescription = stringResource(R.string.equalizer_title),
+                    tint = if (eqActive) SideBColors.Accent else SideBColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
             val queueTitle = stringResource(R.string.queue_title)
             val queueLabel = if (playbackState.currentIndex >= 0 && playbackState.queueSize > 0) {
-                "$queueTitle · ${playbackState.currentIndex + 1} из ${playbackState.queueSize}"
+                "$queueTitle · ${playbackState.currentIndex + 1}/${playbackState.queueSize}"
             } else {
                 queueTitle
             }
 
             Row(
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .weight(1f)
+                    .heightIn(min = 46.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(SideBColors.SurfaceCard)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(14.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenQueue()
                     }
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
                     imageVector = SideBIcons.QueueMusic,
@@ -855,11 +1051,14 @@ private fun NowPlayingControlsBlock(
                     tint = SideBColors.Accent,
                     modifier = Modifier.size(18.dp)
                 )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = queueLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
-                    color = SideBColors.TextPrimary
+                    color = SideBColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
