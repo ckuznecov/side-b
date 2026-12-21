@@ -17,7 +17,11 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -43,6 +47,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.pow
 
 enum class SleepTimerMode {
@@ -69,6 +74,28 @@ object PlaybackRuntimeBridge {
 
     private val _equalizerHardwareInfo = MutableStateFlow(EqualizerHardwareInfo())
     val equalizerHardwareInfo: StateFlow<EqualizerHardwareInfo> = _equalizerHardwareInfo.asStateFlow()
+
+    private val _visualizerBars = MutableStateFlow(FloatArray(AudioSpectrumSink.BAR_COUNT))
+    val visualizerBars: StateFlow<FloatArray> = _visualizerBars.asStateFlow()
+
+    private val visualizerActive = AtomicBoolean(false)
+
+    fun setVisualizerActive(active: Boolean) {
+        visualizerActive.set(active)
+        if (!active) {
+            clearVisualizerBars()
+        }
+    }
+
+    internal fun isVisualizerActive(): Boolean = visualizerActive.get()
+
+    internal fun updateVisualizerBars(bars: FloatArray) {
+        _visualizerBars.value = bars
+    }
+
+    internal fun clearVisualizerBars() {
+        _visualizerBars.value = FloatArray(AudioSpectrumSink.BAR_COUNT)
+    }
 
     internal fun updateSleepTimer(state: SleepTimerState) {
         _sleepTimerState.value = state
@@ -223,6 +250,7 @@ class PlaybackService : MediaSessionService() {
                     player.volume = 1f
                 }
             } else {
+                PlaybackRuntimeBridge.clearVisualizerBars()
                 if (!isInternalFadePause && !isGaplessPauseInProgress) {
                     volumeFadeJob?.cancel()
                     if (!PlaybackRuntimeBridge.sleepTimerState.value.isFadingOut) {
@@ -266,12 +294,31 @@ class PlaybackService : MediaSessionService() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         serviceScope = scope
 
+        val spectrumSink = AudioSpectrumSink(
+            isActiveProvider = PlaybackRuntimeBridge::isVisualizerActive,
+            onBandsUpdated = PlaybackRuntimeBridge::updateVisualizerBars
+        )
+
+        val renderersFactory = object : DefaultRenderersFactory(this@PlaybackService) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(TeeAudioProcessor(spectrumSink))
+                    .build()
+            }
+        }
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -561,6 +608,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlaybackRuntimeBridge.clearVisualizerBars()
         cancelSleepTimer(restoreVolume = false)
         volumeFadeJob?.cancel()
         gaplessPauseJob?.cancel()
