@@ -850,4 +850,82 @@ object SideBIcons {
             }
         }.build()
     }
+
+    val Bedtime: ImageVector by lazy {
+        ImageVector.Builder("SideB.Bedtime", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.5f, 14.8f)
+                arcTo(7.5f, 7.5f, 0f, true, true, 9.2f, 4.5f)
+                arcTo(6.0f, 6.0f, 0f, false, false, 19.5f, 14.8f)
+                close()
+            }
+        }.build()
+    }
+
+    val Speed: ImageVector by lazy {
+        ImageVector.Builder("SideB.Speed", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.2f, 16.8f)
+                arcTo(8.5f, 8.5f, 0f, true, true, 19.8f, 16.8f)
+                moveTo(12f, 14.5f)
+                lineTo(16.2f, 9.8f)
+            }
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12f, 13.0f)
+                arcTo(1.5f, 1.5f, 0f, true, false, 12f, 16.0f)
+                arcTo(1.5f, 1.5f, 0f, true, false, 12f, 13.0f)
+                close()
+            }
+        }.build()
+    }
+
+    val Equalizer: ImageVector by lazy {
+        ImageVector.Builder("SideB.Equalizer", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(6.5f, 4.5f)
+                verticalLineTo(9.5f)
+                moveTo(6.5f, 14.5f)
+                verticalLineTo(19.5f)
+                moveTo(12f, 4.5f)
+                verticalLineTo(13.5f)
+                moveTo(12f, 18.5f)
+                verticalLineTo(19.5f)
+                moveTo(17.5f, 4.5f)
+                verticalLineTo(6.5f)
+                moveTo(17.5f, 11.5f)
+                verticalLineTo(19.5f)
+            }
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f
+            ) {
+                moveTo(6.5f, 10.2f)
+                arcTo(1.8f, 1.8f, 0f, true, false, 6.5f, 13.8f)
+                arcTo(1.8f, 1.8f, 0f, true, false, 6.5f, 10.2f)
+                close()
+                moveTo(12f, 14.2f)
+                arcTo(1.8f, 1.8f, 0f, true, false, 12f, 17.8f)
+                arcTo(1.8f, 1.8f, 0f, true, false, 12f, 14.2f)
+                close()
+                moveTo(17.5f, 7.2f)
+                arcTo(1.8f, 1.8f, 0f, true, false, 17.5f, 10.8f)
+                arcTo(1.8f, 1.8f, 0f, true, false, 17.5f, 7.2f)
+                close()
+            }
+        }.build()
+    }
 }
