@@ -133,12 +133,15 @@
     <string name="snackbar_history_cleared">История прослушиваний очищена</string>
     <string name="snackbar_stats_cleared">Статистика прослушиваний сброшена</string>
 
+    <string name="visualizer_show_spectrum">Показать визуализатор</string>
+    <string name="visualizer_show_artwork">Показать обложку</string>
+
     <string name="now_playing_label">СЕЙЧАС ИГРАЕТ</string>
     <string name="queue_title">Очередь</string>
     <string name="queue_empty">Очередь пуста</string>
     <string name="track_details_title">Сведения о файле</string>
     <string name="sort_sheet_title">Сортировка треков</string>
-    <string name="folder_sheet_title">Папки и оформление</string>
+    <string name="folder_sheet_title">Папки библиотеки</string>
     <string name="short_tracks_toggle">Показывать короткие треки (&lt; 30 с)</string>
 
     <plurals name="tracks_count">
