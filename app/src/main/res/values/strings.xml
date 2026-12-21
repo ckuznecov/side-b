@@ -30,6 +30,7 @@
     <string name="action_delete">Удалить</string>
     <string name="action_rename">Переименовать</string>
     <string name="action_done">Готово</string>
+    <string name="action_reset">Сбросить</string>
     <string name="action_all_folders">Все папки</string>
     <string name="action_select_all">Выбрать всё</string>
     <string name="action_clear_all">Снять всё</string>
@@ -79,6 +80,39 @@
     <string name="snackbar_track_hidden">Скрыт трек «%1$s»</string>
     <string name="snackbar_play_next">Будет играть следующим: %1$s</string>
     <string name="snackbar_added_to_queue_end">Добавлено в конец очереди: %1$s</string>
+
+    <string name="sleep_timer_title">Таймер сна</string>
+    <string name="sleep_timer_subtitle">Плавное затухание громкости перед остановкой</string>
+    <string name="sleep_timer_15_min">15 минут</string>
+    <string name="sleep_timer_30_min">30 минут</string>
+    <string name="sleep_timer_45_min">45 минут</string>
+    <string name="sleep_timer_60_min">60 минут</string>
+    <string name="sleep_timer_end_of_track">До конца трека</string>
+    <string name="sleep_timer_end_of_track_short">До конца</string>
+    <string name="sleep_timer_cancel">Отключить таймер</string>
+    <string name="sleep_timer_remaining">Остановка через %1$s</string>
+    <string name="sleep_timer_fading">Затухание…</string>
+
+    <string name="audio_settings_title">Звук и скорость</string>
+    <string name="playback_speed_label">Скорость воспроизведения</string>
+    <string name="smooth_fade_title">Плавный fade при паузе и старте</string>
+    <string name="smooth_fade_subtitle">Мягкое затухание и нарастание громкости</string>
+    <string name="gapless_title">Воспроизведение без пауз (Gapless)</string>
+    <string name="gapless_subtitle">Бесшовный переход между треками альбома</string>
+
+    <string name="equalizer_title">Эквалайзер</string>
+    <string name="equalizer_short">EQ</string>
+    <string name="equalizer_toggle">Встроенный 5-полосный эквалайзер</string>
+    <string name="equalizer_unsupported">Аппаратный эквалайзер недоступен на этом устройстве</string>
+    <string name="equalizer_system_button">Открыть системный эквалайзер</string>
+    <string name="equalizer_system_unavailable">На устройстве не найден системный эквалайзер</string>
+    <string name="eq_preset_flat">Ровный</string>
+    <string name="eq_preset_bass">Бас</string>
+    <string name="eq_preset_vocal">Вокал</string>
+    <string name="eq_preset_rock">Рок</string>
+    <string name="eq_preset_electronic">Электро</string>
+    <string name="eq_preset_acoustic">Акустика</string>
+    <string name="eq_preset_custom">Свой</string>
 
     <string name="now_playing_label">СЕЙЧАС ИГРАЕТ</string>
     <string name="queue_title">Очередь</string>
