@@ -1,12 +1,17 @@
 package app.sideb.player.ui.nowplaying
 
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -43,6 +48,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,11 +80,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import app.sideb.player.R
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.BuiltInEqPreset
+import app.sideb.player.player.PlaybackRuntimeBridge
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.player.RemovedQueueEntry
 import app.sideb.player.player.SleepTimerMode
@@ -141,6 +152,7 @@ fun NowPlayingScreen(
 
     CompositionLocalProvider(LocalSideBColors provides dynamicPalette) {
         val context = LocalContext.current
+        val lifecycleOwner = LocalLifecycleOwner.current
         val haptic = LocalHapticFeedback.current
         val density = LocalDensity.current
         val scope = rememberCoroutineScope()
@@ -163,6 +175,38 @@ fun NowPlayingScreen(
         var showMoreMenu by rememberSaveable { mutableStateOf(false) }
         var isScrubbing by remember { mutableStateOf(false) }
         var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+        var preferVisualizer by rememberSaveable { mutableStateOf(false) }
+        var loadedArtworkUri by remember { mutableStateOf<Uri?>(null) }
+        val hasLoadedArtwork = playbackState.currentTrackUri != null &&
+            loadedArtworkUri == playbackState.currentTrackUri
+        val showVisualizer = preferVisualizer || !hasLoadedArtwork
+
+        val visualizerBars by PlaybackRuntimeBridge.visualizerBars.collectAsStateWithLifecycle()
+
+        var isLifecycleStarted by remember {
+            mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> isLifecycleStarted = true
+                    Lifecycle.Event.ON_STOP -> isLifecycleStarted = false
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+
+        val shouldCaptureSpectrum = isLifecycleStarted && showVisualizer && playbackState.isPlaying
+        DisposableEffect(shouldCaptureSpectrum) {
+            PlaybackRuntimeBridge.setVisualizerActive(shouldCaptureSpectrum)
+            onDispose {
+                PlaybackRuntimeBridge.setVisualizerActive(false)
+            }
+        }
 
         val openQueueSheet = {
             onRefreshQueue()
@@ -321,6 +365,21 @@ fun NowPlayingScreen(
                                     playbackState = playbackState,
                                     imageLoader = imageLoader,
                                     hasDynamicAccent = hasDynamicAccent,
+                                    hasLoadedArtwork = hasLoadedArtwork,
+                                    showVisualizer = showVisualizer,
+                                    visualizerBars = visualizerBars,
+                                    onArtworkLoaded = { uri -> loadedArtworkUri = uri },
+                                    onArtworkError = { uri ->
+                                        if (loadedArtworkUri == uri) {
+                                            loadedArtworkUri = null
+                                        }
+                                    },
+                                    onToggleVisualizer = {
+                                        if (hasLoadedArtwork) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            preferVisualizer = !preferVisualizer
+                                        }
+                                    },
                                     size = artSize
                                 )
                             }
@@ -373,6 +432,21 @@ fun NowPlayingScreen(
                                 playbackState = playbackState,
                                 imageLoader = imageLoader,
                                 hasDynamicAccent = hasDynamicAccent,
+                                hasLoadedArtwork = hasLoadedArtwork,
+                                showVisualizer = showVisualizer,
+                                visualizerBars = visualizerBars,
+                                onArtworkLoaded = { uri -> loadedArtworkUri = uri },
+                                onArtworkError = { uri ->
+                                    if (loadedArtworkUri == uri) {
+                                        loadedArtworkUri = null
+                                    }
+                                },
+                                onToggleVisualizer = {
+                                    if (hasLoadedArtwork) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        preferVisualizer = !preferVisualizer
+                                    }
+                                },
                                 size = artSize
                             )
                         }
@@ -694,13 +768,24 @@ private fun NowPlayingArtworkCard(
     playbackState: PlaybackUiState,
     imageLoader: ImageLoader,
     hasDynamicAccent: Boolean,
+    hasLoadedArtwork: Boolean,
+    showVisualizer: Boolean,
+    visualizerBars: FloatArray,
+    onArtworkLoaded: (Uri) -> Unit,
+    onArtworkError: (Uri) -> Unit,
+    onToggleVisualizer: () -> Unit,
     size: Dp
 ) {
-    val cardBorderColor = if (hasDynamicAccent) {
+    val cardBorderColor = if (hasDynamicAccent || showVisualizer) {
         SideBColors.Accent.copy(alpha = 0.35f)
     } else {
         SideBColors.Outline.copy(alpha = 0.9f)
     }
+    val artworkAlpha by animateFloatAsState(
+        targetValue = if (showVisualizer) 0.22f else 1f,
+        animationSpec = tween(durationMillis = 260),
+        label = "artwork_visualizer_alpha"
+    )
 
     Box(
         modifier = Modifier
@@ -711,15 +796,10 @@ private fun NowPlayingArtworkCard(
                 1.dp,
                 cardBorderColor,
                 RoundedCornerShape(28.dp)
-            ),
+            )
+            .clickable(enabled = hasLoadedArtwork, onClick = onToggleVisualizer),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = SideBIcons.MusicNote,
-            contentDescription = null,
-            tint = SideBColors.TextMuted,
-            modifier = Modifier.size(64.dp)
-        )
         val trackUri = playbackState.currentTrackUri
         if (trackUri != null) {
             AsyncImage(
@@ -733,8 +813,65 @@ private fun NowPlayingArtworkCard(
                 contentDescription = "Обложка трека",
                 imageLoader = imageLoader,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                onSuccess = { onArtworkLoaded(trackUri) },
+                onError = { onArtworkError(trackUri) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(artworkAlpha)
             )
+        }
+
+        AnimatedVisibility(
+            visible = showVisualizer,
+            enter = fadeIn(animationSpec = tween(durationMillis = 240)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SideBColors.SurfaceCard.copy(alpha = if (hasLoadedArtwork) 0.58f else 0f))
+            ) {
+                SpectrumBarsVisualizer(
+                    targetBars = visualizerBars,
+                    isPlaying = playbackState.isPlaying,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        if (hasLoadedArtwork) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(SideBColors.Background.copy(alpha = 0.68f))
+                    .border(
+                        1.dp,
+                        if (showVisualizer) {
+                            SideBColors.Accent.copy(alpha = 0.55f)
+                        } else {
+                            SideBColors.Outline.copy(alpha = 0.75f)
+                        },
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (showVisualizer) SideBIcons.Album else SideBIcons.GraphicEq,
+                    contentDescription = stringResource(
+                        if (showVisualizer) {
+                            R.string.visualizer_show_artwork
+                        } else {
+                            R.string.visualizer_show_spectrum
+                        }
+                    ),
+                    tint = if (showVisualizer) SideBColors.Accent else SideBColors.TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
