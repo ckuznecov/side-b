@@ -2,6 +2,7 @@ package app.sideb.player.ui.nowplaying
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -41,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,6 +86,7 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
+import app.sideb.player.ui.theme.LocalSideBColors
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -124,98 +127,121 @@ fun NowPlayingScreen(
     onDismiss: () -> Unit,
     onDismissBySwipe: () -> Unit
 ) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-
-    val dismissDistancePx = with(density) { 100.dp.toPx() }
-    val dismissVelocityPx = with(density) { 800.dp.toPx() }
-    val minDragForFlingPx = with(density) { 24.dp.toPx() }
-
-    val latestOnDismissBySwipe by rememberUpdatedState(onDismissBySwipe)
-
-    val dragOffsetY = remember { Animatable(0f) }
-    var containerHeightPx by remember { mutableFloatStateOf(0f) }
-    var isDismissingBySwipe by remember { mutableStateOf(false) }
-
-    var showQueueSheet by rememberSaveable { mutableStateOf(false) }
-    var showTrackDetails by rememberSaveable { mutableStateOf(false) }
-    var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }
-    var showAudioSettingsSheet by rememberSaveable { mutableStateOf(false) }
-    var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
-    var showMoreMenu by rememberSaveable { mutableStateOf(false) }
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubFraction by remember { mutableFloatStateOf(0f) }
-
-    val openQueueSheet = {
-        onRefreshQueue()
-        showQueueSheet = true
+    val basePalette = LocalSideBColors.current
+    val hasDynamicAccent = playbackState.dynamicAccentColor != null
+    val targetAccent = playbackState.dynamicAccentColor ?: SideBColors.DefaultAccent
+    val animatedAccent by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 480),
+        label = "now_playing_dynamic_accent"
+    )
+    val dynamicPalette = remember(basePalette, animatedAccent) {
+        basePalette.withAccent(animatedAccent)
     }
 
-    LaunchedEffect(playbackState.currentTrackId) {
-        isScrubbing = false
-    }
+    CompositionLocalProvider(LocalSideBColors provides dynamicPalette) {
+        val context = LocalContext.current
+        val haptic = LocalHapticFeedback.current
+        val density = LocalDensity.current
+        val scope = rememberCoroutineScope()
 
-    BackHandler(
-        enabled = !showQueueSheet &&
-            !showTrackDetails &&
-            !showSleepTimerSheet &&
-            !showAudioSettingsSheet &&
-            !showEqualizerSheet &&
-            !showMoreMenu
-    ) {
-        onDismiss()
-    }
+        val dismissDistancePx = with(density) { 100.dp.toPx() }
+        val dismissVelocityPx = with(density) { 800.dp.toPx() }
+        val minDragForFlingPx = with(density) { 24.dp.toPx() }
 
-    val displayedFraction = if (isScrubbing) scrubFraction else playbackState.progressFraction
-    val displayedPositionMs = if (isScrubbing) {
-        (scrubFraction * playbackState.durationMs).toLong()
-    } else {
-        playbackState.positionMs
-    }
+        val latestOnDismissBySwipe by rememberUpdatedState(onDismissBySwipe)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged { size ->
-                containerHeightPx = size.height.toFloat()
-            }
-            .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
-            .background(SideBColors.Background)
-            .pointerInput(Unit) {
-                val velocityTracker = VelocityTracker()
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        velocityTracker.resetTracking()
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        if (isDismissingBySwipe) return@detectVerticalDragGestures
-                        velocityTracker.addPosition(change.uptimeMillis, change.position)
-                        scope.launch {
-                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                            dragOffsetY.snapTo(next)
-                        }
-                    },
-                    onDragEnd = {
-                        if (isDismissingBySwipe) return@detectVerticalDragGestures
-                        val velocityY = velocityTracker.calculateVelocity().y
-                        val shouldDismiss = dragOffsetY.value > dismissDistancePx ||
-                            (velocityY > dismissVelocityPx && dragOffsetY.value > minDragForFlingPx)
+        val dragOffsetY = remember { Animatable(0f) }
+        var containerHeightPx by remember { mutableFloatStateOf(0f) }
+        var isDismissingBySwipe by remember { mutableStateOf(false) }
 
-                        if (shouldDismiss) {
-                            isDismissingBySwipe = true
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        var showQueueSheet by rememberSaveable { mutableStateOf(false) }
+        var showTrackDetails by rememberSaveable { mutableStateOf(false) }
+        var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }
+        var showAudioSettingsSheet by rememberSaveable { mutableStateOf(false) }
+        var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
+        var showMoreMenu by rememberSaveable { mutableStateOf(false) }
+        var isScrubbing by remember { mutableStateOf(false) }
+        var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+        val openQueueSheet = {
+            onRefreshQueue()
+            showQueueSheet = true
+        }
+
+        LaunchedEffect(playbackState.currentTrackId) {
+            isScrubbing = false
+        }
+
+        BackHandler(
+            enabled = !showQueueSheet &&
+                !showTrackDetails &&
+                !showSleepTimerSheet &&
+                !showAudioSettingsSheet &&
+                !showEqualizerSheet &&
+                !showMoreMenu
+        ) {
+            onDismiss()
+        }
+
+        val displayedFraction = if (isScrubbing) scrubFraction else playbackState.progressFraction
+        val displayedPositionMs = if (isScrubbing) {
+            (scrubFraction * playbackState.durationMs).toLong()
+        } else {
+            playbackState.positionMs
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { size ->
+                    containerHeightPx = size.height.toFloat()
+                }
+                .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+                .background(SideBColors.Background)
+                .pointerInput(Unit) {
+                    val velocityTracker = VelocityTracker()
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            velocityTracker.resetTracking()
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            if (isDismissingBySwipe) return@detectVerticalDragGestures
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             scope.launch {
-                                val targetY = containerHeightPx.takeIf { it > 0f }
-                                    ?: (dismissDistancePx * 8f)
-                                dragOffsetY.animateTo(
-                                    targetValue = targetY,
-                                    animationSpec = tween(durationMillis = 180)
-                                )
-                                latestOnDismissBySwipe()
+                                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                dragOffsetY.snapTo(next)
                             }
-                        } else {
+                        },
+                        onDragEnd = {
+                            if (isDismissingBySwipe) return@detectVerticalDragGestures
+                            val velocityY = velocityTracker.calculateVelocity().y
+                            val shouldDismiss = dragOffsetY.value > dismissDistancePx ||
+                                (velocityY > dismissVelocityPx && dragOffsetY.value > minDragForFlingPx)
+
+                            if (shouldDismiss) {
+                                isDismissingBySwipe = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch {
+                                    val targetY = containerHeightPx.takeIf { it > 0f }
+                                        ?: (dismissDistancePx * 8f)
+                                    dragOffsetY.animateTo(
+                                        targetValue = targetY,
+                                        animationSpec = tween(durationMillis = 180)
+                                    )
+                                    latestOnDismissBySwipe()
+                                }
+                            } else {
+                                scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                    )
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            if (isDismissingBySwipe) return@detectVerticalDragGestures
                             scope.launch {
                                 dragOffsetY.animateTo(
                                     targetValue = 0f,
@@ -223,233 +249,227 @@ fun NowPlayingScreen(
                                 )
                             }
                         }
-                    },
-                    onDragCancel = {
-                        if (isDismissingBySwipe) return@detectVerticalDragGestures
-                        scope.launch {
-                            dragOffsetY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                            )
-                        }
-                    }
-                )
-            }
-    ) {
-        AmbientArtworkBackdrop(
-            playbackState = playbackState,
-            imageLoader = imageLoader
-        )
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 10.dp)
+                    )
+                }
         ) {
-            val isLandscape = maxWidth > maxHeight
+            AmbientArtworkBackdrop(
+                playbackState = playbackState,
+                imageLoader = imageLoader,
+                hasDynamicAccent = hasDynamicAccent
+            )
 
-            Column(modifier = Modifier.fillMaxSize()) {
-                NowPlayingTopBar(
-                    playbackState = playbackState,
-                    showMoreMenu = showMoreMenu,
-                    onCollapse = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onDismiss()
-                    },
-                    onOpenSleepTimer = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showSleepTimerSheet = true
-                    },
-                    onToggleMoreMenu = { showMoreMenu = it },
-                    onAddToPlaylist = {
-                        showMoreMenu = false
-                        onAddToPlaylist()
-                    },
-                    onShowDetails = {
-                        showMoreMenu = false
-                        showTrackDetails = true
-                    },
-                    onNavigateToFolder = {
-                        showMoreMenu = false
-                        if (playbackState.currentFolderPath.isNotBlank()) {
-                            onNavigateToFolder(playbackState.currentFolderPath)
-                        }
-                    },
-                    onShare = {
-                        showMoreMenu = false
-                        playbackState.currentTrackUri?.let { uri ->
-                            shareAudioTrack(context, uri, playbackState.currentTitle)
-                        }
-                    }
-                )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+            ) {
+                val isLandscape = maxWidth > maxHeight
 
-                if (isLandscape) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(top = 8.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    NowPlayingTopBar(
+                        playbackState = playbackState,
+                        showMoreMenu = showMoreMenu,
+                        onCollapse = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                        },
+                        onOpenSleepTimer = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSleepTimerSheet = true
+                        },
+                        onToggleMoreMenu = { showMoreMenu = it },
+                        onAddToPlaylist = {
+                            showMoreMenu = false
+                            onAddToPlaylist()
+                        },
+                        onShowDetails = {
+                            showMoreMenu = false
+                            showTrackDetails = true
+                        },
+                        onNavigateToFolder = {
+                            showMoreMenu = false
+                            if (playbackState.currentFolderPath.isNotBlank()) {
+                                onNavigateToFolder(playbackState.currentFolderPath)
+                            }
+                        },
+                        onShare = {
+                            showMoreMenu = false
+                            playbackState.currentTrackUri?.let { uri ->
+                                shareAudioTrack(context, uri, playbackState.currentTitle)
+                            }
+                        }
+                    )
+
+                    if (isLandscape) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(top = 8.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val artSize = minOf(maxWidth, maxHeight, 320.dp)
+                                NowPlayingArtworkCard(
+                                    playbackState = playbackState,
+                                    imageLoader = imageLoader,
+                                    hasDynamicAccent = hasDynamicAccent,
+                                    size = artSize
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                NowPlayingControlsBlock(
+                                    playbackState = playbackState,
+                                    isFavorite = isFavorite,
+                                    displayedFraction = displayedFraction,
+                                    displayedPositionMs = displayedPositionMs,
+                                    isScrubbing = isScrubbing,
+                                    compact = true,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onScrubChange = { fraction ->
+                                        isScrubbing = true
+                                        scrubFraction = fraction
+                                    },
+                                    onScrubFinish = {
+                                        val targetMs = (scrubFraction * playbackState.durationMs).toLong()
+                                        onSeekTo(targetMs)
+                                        isScrubbing = false
+                                    },
+                                    onToggleShuffle = onToggleShuffle,
+                                    onSkipPrevious = onSkipPrevious,
+                                    onTogglePlayPause = onTogglePlayPause,
+                                    onSkipNext = onSkipNext,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onOpenSleepTimer = { showSleepTimerSheet = true },
+                                    onOpenAudioSettings = { showAudioSettingsSheet = true },
+                                    onOpenEqualizer = { showEqualizerSheet = true },
+                                    onOpenQueue = openQueueSheet
+                                )
+                            }
+                        }
+                    } else {
                         BoxWithConstraints(
                             modifier = Modifier
-                                .weight(0.95f)
-                                .fillMaxHeight(),
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(vertical = 16.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            val artSize = minOf(maxWidth, maxHeight, 320.dp)
+                            val artSize = minOf(maxWidth, maxHeight, 340.dp)
                             NowPlayingArtworkCard(
                                 playbackState = playbackState,
                                 imageLoader = imageLoader,
+                                hasDynamicAccent = hasDynamicAccent,
                                 size = artSize
                             )
                         }
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            NowPlayingControlsBlock(
-                                playbackState = playbackState,
-                                isFavorite = isFavorite,
-                                displayedFraction = displayedFraction,
-                                displayedPositionMs = displayedPositionMs,
-                                isScrubbing = isScrubbing,
-                                compact = true,
-                                onToggleFavorite = onToggleFavorite,
-                                onScrubChange = { fraction ->
-                                    isScrubbing = true
-                                    scrubFraction = fraction
-                                },
-                                onScrubFinish = {
-                                    val targetMs = (scrubFraction * playbackState.durationMs).toLong()
-                                    onSeekTo(targetMs)
-                                    isScrubbing = false
-                                },
-                                onToggleShuffle = onToggleShuffle,
-                                onSkipPrevious = onSkipPrevious,
-                                onTogglePlayPause = onTogglePlayPause,
-                                onSkipNext = onSkipNext,
-                                onCycleRepeat = onCycleRepeat,
-                                onOpenSleepTimer = { showSleepTimerSheet = true },
-                                onOpenAudioSettings = { showAudioSettingsSheet = true },
-                                onOpenEqualizer = { showEqualizerSheet = true },
-                                onOpenQueue = openQueueSheet
-                            )
-                        }
-                    }
-                } else {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val artSize = minOf(maxWidth, maxHeight, 340.dp)
-                        NowPlayingArtworkCard(
+                        NowPlayingControlsBlock(
                             playbackState = playbackState,
-                            imageLoader = imageLoader,
-                            size = artSize
+                            isFavorite = isFavorite,
+                            displayedFraction = displayedFraction,
+                            displayedPositionMs = displayedPositionMs,
+                            isScrubbing = isScrubbing,
+                            compact = false,
+                            onToggleFavorite = onToggleFavorite,
+                            onScrubChange = { fraction ->
+                                isScrubbing = true
+                                scrubFraction = fraction
+                            },
+                            onScrubFinish = {
+                                val targetMs = (scrubFraction * playbackState.durationMs).toLong()
+                                onSeekTo(targetMs)
+                                isScrubbing = false
+                            },
+                            onToggleShuffle = onToggleShuffle,
+                            onSkipPrevious = onSkipPrevious,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSkipNext = onSkipNext,
+                            onCycleRepeat = onCycleRepeat,
+                            onOpenSleepTimer = { showSleepTimerSheet = true },
+                            onOpenAudioSettings = { showAudioSettingsSheet = true },
+                            onOpenEqualizer = { showEqualizerSheet = true },
+                            onOpenQueue = openQueueSheet
                         )
                     }
-
-                    NowPlayingControlsBlock(
-                        playbackState = playbackState,
-                        isFavorite = isFavorite,
-                        displayedFraction = displayedFraction,
-                        displayedPositionMs = displayedPositionMs,
-                        isScrubbing = isScrubbing,
-                        compact = false,
-                        onToggleFavorite = onToggleFavorite,
-                        onScrubChange = { fraction ->
-                            isScrubbing = true
-                            scrubFraction = fraction
-                        },
-                        onScrubFinish = {
-                            val targetMs = (scrubFraction * playbackState.durationMs).toLong()
-                            onSeekTo(targetMs)
-                            isScrubbing = false
-                        },
-                        onToggleShuffle = onToggleShuffle,
-                        onSkipPrevious = onSkipPrevious,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onSkipNext = onSkipNext,
-                        onCycleRepeat = onCycleRepeat,
-                        onOpenSleepTimer = { showSleepTimerSheet = true },
-                        onOpenAudioSettings = { showAudioSettingsSheet = true },
-                        onOpenEqualizer = { showEqualizerSheet = true },
-                        onOpenQueue = openQueueSheet
-                    )
                 }
             }
         }
-    }
 
-    if (showQueueSheet) {
-        QueueSheet(
-            queue = playbackState.queue,
-            currentIndex = playbackState.currentIndex,
-            isPlaying = playbackState.isPlaying,
-            shuffleEnabled = playbackState.shuffleEnabled,
-            imageLoader = imageLoader,
-            onSelectIndex = onPlayQueueIndex,
-            onMoveItem = onMoveQueueItem,
-            onRemoveItem = onRemoveQueueItem,
-            onRestoreItem = onRestoreQueueItem,
-            onDismiss = { showQueueSheet = false }
-        )
-    }
+        if (showQueueSheet) {
+            QueueSheet(
+                queue = playbackState.queue,
+                currentIndex = playbackState.currentIndex,
+                isPlaying = playbackState.isPlaying,
+                shuffleEnabled = playbackState.shuffleEnabled,
+                imageLoader = imageLoader,
+                onSelectIndex = onPlayQueueIndex,
+                onMoveItem = onMoveQueueItem,
+                onRemoveItem = onRemoveQueueItem,
+                onRestoreItem = onRestoreQueueItem,
+                onDismiss = { showQueueSheet = false }
+            )
+        }
 
-    if (showSleepTimerSheet) {
-        SleepTimerSheet(
-            sleepTimer = playbackState.sleepTimer,
-            onSelectMinutes = onSetSleepTimerMinutes,
-            onSelectEndOfTrack = onSetSleepTimerEndOfTrack,
-            onCancelTimer = onCancelSleepTimer,
-            onDismiss = { showSleepTimerSheet = false }
-        )
-    }
+        if (showSleepTimerSheet) {
+            SleepTimerSheet(
+                sleepTimer = playbackState.sleepTimer,
+                onSelectMinutes = onSetSleepTimerMinutes,
+                onSelectEndOfTrack = onSetSleepTimerEndOfTrack,
+                onCancelTimer = onCancelSleepTimer,
+                onDismiss = { showSleepTimerSheet = false }
+            )
+        }
 
-    if (showAudioSettingsSheet) {
-        AudioSettingsSheet(
-            audioSettings = playbackState.audioSettings,
-            onSetPlaybackSpeed = onSetPlaybackSpeed,
-            onSetSmoothFadeEnabled = onSetSmoothFadeEnabled,
-            onSetGaplessEnabled = onSetGaplessEnabled,
-            onDismiss = { showAudioSettingsSheet = false }
-        )
-    }
+        if (showAudioSettingsSheet) {
+            AudioSettingsSheet(
+                audioSettings = playbackState.audioSettings,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetSmoothFadeEnabled = onSetSmoothFadeEnabled,
+                onSetGaplessEnabled = onSetGaplessEnabled,
+                onDismiss = { showAudioSettingsSheet = false }
+            )
+        }
 
-    if (showEqualizerSheet) {
-        EqualizerSheet(
-            audioSettings = playbackState.audioSettings,
-            hardwareInfo = playbackState.equalizerHardwareInfo,
-            onSetEnabled = onSetEqualizerEnabled,
-            onSelectPreset = onSelectEqualizerPreset,
-            onBandLevelChange = onSetEqualizerBandLevel,
-            onReset = onResetEqualizer,
-            onOpenSystemEqualizer = onOpenSystemEqualizer,
-            onDismiss = { showEqualizerSheet = false }
-        )
-    }
+        if (showEqualizerSheet) {
+            EqualizerSheet(
+                audioSettings = playbackState.audioSettings,
+                hardwareInfo = playbackState.equalizerHardwareInfo,
+                onSetEnabled = onSetEqualizerEnabled,
+                onSelectPreset = onSelectEqualizerPreset,
+                onBandLevelChange = onSetEqualizerBandLevel,
+                onReset = onResetEqualizer,
+                onOpenSystemEqualizer = onOpenSystemEqualizer,
+                onDismiss = { showEqualizerSheet = false }
+            )
+        }
 
-    if (showTrackDetails) {
-        TrackDetailsSheet(
-            info = TrackDetailsInfo(
-                title = playbackState.currentTitle,
-                artist = playbackState.currentArtist,
-                album = playbackState.currentAlbum,
-                durationMs = playbackState.durationMs,
-                folderPath = playbackState.currentFolderPath,
-                sizeBytes = playbackState.currentSizeBytes
-            ),
-            onDismiss = { showTrackDetails = false }
-        )
+        if (showTrackDetails) {
+            TrackDetailsSheet(
+                info = TrackDetailsInfo(
+                    title = playbackState.currentTitle,
+                    artist = playbackState.currentArtist,
+                    album = playbackState.currentAlbum,
+                    durationMs = playbackState.durationMs,
+                    folderPath = playbackState.currentFolderPath,
+                    sizeBytes = playbackState.currentSizeBytes
+                ),
+                onDismiss = { showTrackDetails = false }
+            )
+        }
     }
 }
 
@@ -673,8 +693,15 @@ private fun NowPlayingTopBar(
 private fun NowPlayingArtworkCard(
     playbackState: PlaybackUiState,
     imageLoader: ImageLoader,
+    hasDynamicAccent: Boolean,
     size: Dp
 ) {
+    val cardBorderColor = if (hasDynamicAccent) {
+        SideBColors.Accent.copy(alpha = 0.35f)
+    } else {
+        SideBColors.Outline.copy(alpha = 0.9f)
+    }
+
     Box(
         modifier = Modifier
             .size(size)
@@ -682,7 +709,7 @@ private fun NowPlayingArtworkCard(
             .background(SideBColors.SurfaceCard)
             .border(
                 1.dp,
-                SideBColors.Outline.copy(alpha = 0.9f),
+                cardBorderColor,
                 RoundedCornerShape(28.dp)
             ),
         contentAlignment = Alignment.Center
@@ -1124,8 +1151,11 @@ private fun SideBSeekSlider(
 @Composable
 private fun AmbientArtworkBackdrop(
     playbackState: PlaybackUiState,
-    imageLoader: ImageLoader
+    imageLoader: ImageLoader,
+    hasDynamicAccent: Boolean
 ) {
+    val glowAlpha = if (hasDynamicAccent) 0.24f else 0.12f
+
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1133,11 +1163,11 @@ private fun AmbientArtworkBackdrop(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            SideBColors.Accent.copy(alpha = 0.12f),
-                            SideBColors.SurfaceElevated.copy(alpha = 0.25f),
+                            SideBColors.Accent.copy(alpha = glowAlpha),
+                            SideBColors.SurfaceElevated.copy(alpha = 0.22f),
                             Color.Transparent
                         ),
-                        radius = 950f
+                        radius = 980f
                     )
                 )
         )
