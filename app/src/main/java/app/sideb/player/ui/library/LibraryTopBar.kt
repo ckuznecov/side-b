@@ -45,6 +45,8 @@ fun LibraryTopBar(
         uiState.isSearchActive -> stringResource(R.string.search_title)
         isFolderOpened && uiState.openedFolderName != null -> uiState.openedFolderName
         isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> stringResource(R.string.tab_favorites)
+        isPlaylistOpened && uiState.isOpenedPlaylistRecent -> stringResource(R.string.recently_played_title)
+        isPlaylistOpened && uiState.isOpenedPlaylistMostPlayed -> stringResource(R.string.most_played_title)
         isPlaylistOpened && uiState.openedPlaylistName != null -> uiState.openedPlaylistName
         else -> stringResource(R.string.app_name)
     }
@@ -105,6 +107,12 @@ fun LibraryTopBar(
         }
         isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> {
             "${stringResource(R.string.tab_favorites)} · $openedPlaylistTracksLabel"
+        }
+        isPlaylistOpened && uiState.isOpenedPlaylistRecent -> {
+            "${stringResource(R.string.recently_played_short)} · $openedPlaylistTracksLabel"
+        }
+        isPlaylistOpened && uiState.isOpenedPlaylistMostPlayed -> {
+            "${stringResource(R.string.most_played_short)} · $openedPlaylistTracksLabel"
         }
         isPlaylistOpened -> {
             "${stringResource(R.string.playlist_label)} · $openedPlaylistTracksLabel"
