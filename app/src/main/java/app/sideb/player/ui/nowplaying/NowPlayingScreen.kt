@@ -94,6 +94,7 @@ fun NowPlayingScreen(
     isFavorite: Boolean,
     imageLoader: ImageLoader,
     onToggleFavorite: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -233,6 +234,10 @@ fun NowPlayingScreen(
                         onDismiss()
                     },
                     onToggleMoreMenu = { showMoreMenu = it },
+                    onAddToPlaylist = {
+                        showMoreMenu = false
+                        onAddToPlaylist()
+                    },
                     onShowDetails = {
                         showMoreMenu = false
                         showTrackDetails = true
@@ -387,6 +392,7 @@ private fun NowPlayingTopBar(
     showMoreMenu: Boolean,
     onCollapse: () -> Unit,
     onToggleMoreMenu: (Boolean) -> Unit,
+    onAddToPlaylist: () -> Unit,
     onShowDetails: () -> Unit,
     onNavigateToFolder: () -> Unit,
     onShare: () -> Unit
@@ -465,6 +471,27 @@ private fun NowPlayingTopBar(
                 containerColor = SideBColors.SurfaceElevated,
                 shape = RoundedCornerShape(16.dp)
             ) {
+                if (!playbackState.currentTrackKey.isNullOrBlank()) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.action_add_to_playlist),
+                                color = SideBColors.TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = SideBIcons.PlaylistAdd,
+                                contentDescription = null,
+                                tint = SideBColors.TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        onClick = onAddToPlaylist
+                    )
+                }
+
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -488,7 +515,7 @@ private fun NowPlayingTopBar(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = "Перейти в папку",
+                                text = stringResource(R.string.action_go_to_folder),
                                 color = SideBColors.TextPrimary,
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -509,7 +536,7 @@ private fun NowPlayingTopBar(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = "Поделиться",
+                                text = stringResource(R.string.action_share),
                                 color = SideBColors.TextPrimary,
                                 style = MaterialTheme.typography.bodyMedium
                             )
