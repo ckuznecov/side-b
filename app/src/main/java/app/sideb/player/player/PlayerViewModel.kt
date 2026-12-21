@@ -2,6 +2,7 @@ package app.sideb.player.player
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -14,7 +15,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import app.sideb.player.R
+import app.sideb.player.data.AudioSettings
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
 import com.google.common.util.concurrent.ListenableFuture
@@ -28,6 +32,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -74,7 +79,11 @@ data class PlaybackUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val currentIndex: Int = -1,
     val queueSize: Int = 0,
-    val queue: List<QueueItem> = emptyList()
+    val queue: List<QueueItem> = emptyList(),
+    val sleepTimer: SleepTimerState = SleepTimerState(),
+    val audioSettings: AudioSettings = AudioSettings(),
+    val audioSessionId: Int = 0,
+    val equalizerHardwareInfo: EqualizerHardwareInfo = EqualizerHardwareInfo()
 ) {
     val hasActiveTrack: Boolean
         get() = currentTrackId != null
@@ -157,7 +166,39 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
+        observeAudioAndRuntimeState()
         connectToPlaybackService()
+    }
+
+    private fun observeAudioAndRuntimeState() {
+        viewModelScope.launch {
+            preferences.audioSettingsFlow.collectLatest { settings ->
+                _uiState.update { it.copy(audioSettings = settings) }
+                mediaController?.let { controller ->
+                    if (controller.playbackParameters.speed != settings.playbackSpeed) {
+                        controller.setPlaybackSpeed(settings.playbackSpeed)
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            PlaybackRuntimeBridge.sleepTimerState.collectLatest { timerState ->
+                _uiState.update { it.copy(sleepTimer = timerState) }
+            }
+        }
+
+        viewModelScope.launch {
+            PlaybackRuntimeBridge.audioSessionId.collectLatest { sessionId ->
+                _uiState.update { it.copy(audioSessionId = sessionId) }
+            }
+        }
+
+        viewModelScope.launch {
+            PlaybackRuntimeBridge.equalizerHardwareInfo.collectLatest { info ->
+                _uiState.update { it.copy(equalizerHardwareInfo = info) }
+            }
+        }
     }
 
     private fun connectToPlaybackService() {
@@ -176,6 +217,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 mediaController = controller
                 if (controller.shuffleModeEnabled) {
                     controller.shuffleModeEnabled = false
+                }
+                val desiredSpeed = _uiState.value.audioSettings.playbackSpeed
+                if (controller.playbackParameters.speed != desiredSpeed) {
+                    controller.setPlaybackSpeed(desiredSpeed)
                 }
                 controller.addListener(playerListener)
                 syncStateFromPlayer(controller, refreshQueue = true)
@@ -199,9 +244,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    /**
-     * Восстанавливает последний трек, позицию и режим повтора после перезапуска без автостарта.
-     */
     fun restoreLastPlaybackIfNeeded(availableTracks: List<Track>) {
         if (hasAttemptedRestore || availableTracks.isEmpty()) return
         val controller = mediaController ?: return
@@ -492,16 +534,108 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePlayPause() {
         val controller = mediaController ?: return
+        if (controller.mediaItemCount == 0) return
+
+        val command = SessionCommand(PlaybackService.CMD_SMOOTH_TOGGLE_PLAY_PAUSE, Bundle.EMPTY)
+        if (controller.isSessionCommandAvailable(command)) {
+            consecutiveErrorCount = 0
+            controller.sendCustomCommand(command, Bundle.EMPTY)
+            return
+        }
+
         if (controller.isPlaying) {
             controller.pause()
         } else {
-            if (controller.mediaItemCount == 0) return
             consecutiveErrorCount = 0
             when (controller.playbackState) {
                 Player.STATE_IDLE -> controller.prepare()
                 Player.STATE_ENDED -> controller.seekTo(0L)
             }
             controller.play()
+        }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        val controller = mediaController ?: return
+        if (minutes <= 0) return
+        val args = Bundle().apply {
+            putBoolean(PlaybackService.ARG_END_OF_TRACK, false)
+            putLong(PlaybackService.ARG_DURATION_MS, minutes * 60_000L)
+        }
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackService.CMD_SET_SLEEP_TIMER, Bundle.EMPTY),
+            args
+        )
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        val controller = mediaController ?: return
+        val args = Bundle().apply {
+            putBoolean(PlaybackService.ARG_END_OF_TRACK, true)
+        }
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackService.CMD_SET_SLEEP_TIMER, Bundle.EMPTY),
+            args
+        )
+    }
+
+    fun cancelSleepTimer() {
+        val controller = mediaController ?: return
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackService.CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY),
+            Bundle.EMPTY
+        )
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val safeSpeed = speed.coerceIn(AudioSettings.MIN_SPEED, AudioSettings.MAX_SPEED)
+        mediaController?.setPlaybackSpeed(safeSpeed)
+        viewModelScope.launch {
+            preferences.setPlaybackSpeed(safeSpeed)
+        }
+    }
+
+    fun setSmoothFadeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSmoothFadeEnabled(enabled)
+        }
+    }
+
+    fun setGaplessEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGaplessEnabled(enabled)
+        }
+    }
+
+    fun setEqualizerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setEqualizerEnabled(enabled)
+        }
+    }
+
+    fun selectEqualizerPreset(preset: BuiltInEqPreset) {
+        viewModelScope.launch {
+            preferences.applyEqualizerPreset(preset.id, preset.bandLevelsMb)
+        }
+    }
+
+    fun setEqualizerBandLevel(bandIndex: Int, levelMb: Int) {
+        viewModelScope.launch {
+            preferences.updateEqualizerBand(bandIndex, levelMb)
+        }
+    }
+
+    fun resetEqualizer() {
+        viewModelScope.launch {
+            preferences.resetEqualizer()
+        }
+    }
+
+    fun openSystemEqualizer(context: Context) {
+        val sessionId = _uiState.value.audioSessionId
+        val opened = AudioEffectsManager.openSystemEqualizer(context, sessionId)
+        if (!opened) {
+            _errorEvents.tryEmit(context.getString(R.string.equalizer_system_unavailable))
         }
     }
 
@@ -848,28 +982,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val positionMs = player.currentPosition.coerceAtLeast(0L)
         val queue = if (refreshQueue) extractQueue(player) else _uiState.value.queue
 
-        _uiState.value = PlaybackUiState(
-            isConnected = true,
-            currentTrackId = trackId,
-            currentTrackKey = stableKey,
-            currentTitle = metadata?.title?.toString().orEmpty(),
-            currentArtist = metadata?.artist?.toString().orEmpty(),
-            currentAlbum = metadata?.albumTitle?.toString().orEmpty(),
-            currentAlbumId = albumId,
-            currentTrackUri = trackUri,
-            currentFolderPath = folderPath,
-            currentSizeBytes = sizeBytes,
-            isPlaying = isPlaying,
-            positionMs = positionMs,
-            durationMs = durationMs,
-            hasPrevious = player.hasPreviousMediaItem() || positionMs > PREVIOUS_THRESHOLD_MS,
-            hasNext = player.hasNextMediaItem(),
-            shuffleEnabled = isQueueShuffled,
-            repeatMode = player.repeatMode,
-            currentIndex = player.currentMediaItemIndex,
-            queueSize = player.mediaItemCount,
-            queue = queue
-        )
+        _uiState.update { prev ->
+            prev.copy(
+                isConnected = true,
+                currentTrackId = trackId,
+                currentTrackKey = stableKey,
+                currentTitle = metadata?.title?.toString().orEmpty(),
+                currentArtist = metadata?.artist?.toString().orEmpty(),
+                currentAlbum = metadata?.albumTitle?.toString().orEmpty(),
+                currentAlbumId = albumId,
+                currentTrackUri = trackUri,
+                currentFolderPath = folderPath,
+                currentSizeBytes = sizeBytes,
+                isPlaying = isPlaying,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                hasPrevious = player.hasPreviousMediaItem() || positionMs > PREVIOUS_THRESHOLD_MS,
+                hasNext = player.hasNextMediaItem(),
+                shuffleEnabled = isQueueShuffled,
+                repeatMode = player.repeatMode,
+                currentIndex = player.currentMediaItemIndex,
+                queueSize = player.mediaItemCount,
+                queue = queue
+            )
+        }
 
         updateProgressTicker(isPlaying)
     }
@@ -951,7 +1087,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             putLong(EXTRA_SIZE_BYTES, sizeBytes)
         }
 
-        // Передаём contentUri трека: SideBBitmapLoader в PlaybackService извлечёт обложку из кэша/ID3
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
