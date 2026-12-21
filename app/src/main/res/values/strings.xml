@@ -114,12 +114,31 @@
     <string name="eq_preset_acoustic">Акустика</string>
     <string name="eq_preset_custom">Свой</string>
 
+    <string name="appearance_section_title">Оформление</string>
+    <string name="amoled_mode_title">AMOLED-режим</string>
+    <string name="amoled_mode_subtitle">Чисто чёрный фон для OLED-экранов</string>
+    <string name="dynamic_colors_title">Динамические цвета плеера</string>
+    <string name="dynamic_colors_subtitle">Акцент подстраивается под обложку трека</string>
+
+    <string name="recently_played_title">Недавно прослушанные</string>
+    <string name="recently_played_short">Недавние</string>
+    <string name="most_played_title">Часто играемые</string>
+    <string name="most_played_short">Частые</string>
+    <string name="empty_recent_title">История пока пуста</string>
+    <string name="empty_recent_subtitle">Включи пару треков — здесь появятся последние прослушанные композиции.</string>
+    <string name="empty_most_played_title">Пока нет статистики</string>
+    <string name="empty_most_played_subtitle">Слушай любимую музыку, и здесь автоматически соберётся твой топ треков.</string>
+    <string name="action_clear_history">Очистить историю</string>
+    <string name="action_clear_stats">Сбросить статистику</string>
+    <string name="snackbar_history_cleared">История прослушиваний очищена</string>
+    <string name="snackbar_stats_cleared">Статистика прослушиваний сброшена</string>
+
     <string name="now_playing_label">СЕЙЧАС ИГРАЕТ</string>
     <string name="queue_title">Очередь</string>
     <string name="queue_empty">Очередь пуста</string>
     <string name="track_details_title">Сведения о файле</string>
     <string name="sort_sheet_title">Сортировка треков</string>
-    <string name="folder_sheet_title">Папки библиотеки</string>
+    <string name="folder_sheet_title">Папки и оформление</string>
     <string name="short_tracks_toggle">Показывать короткие треки (&lt; 30 с)</string>
 
     <plurals name="tracks_count">
@@ -141,5 +160,12 @@
         <item quantity="few">%d плейлиста</item>
         <item quantity="many">%d плейлистов</item>
         <item quantity="other">%d плейлистов</item>
+    </plurals>
+
+    <plurals name="plays_count">
+        <item quantity="one">%d раз</item>
+        <item quantity="few">%d раза</item>
+        <item quantity="many">%d раз</item>
+        <item quantity="other">%d раз</item>
     </plurals>
 </resources>
