@@ -62,7 +62,11 @@ fun FolderFilterSheet(
     whitelistConfigured: Boolean,
     allowedFolders: Set<String>,
     showShortTracks: Boolean,
+    amoledMode: Boolean = false,
+    dynamicColorsEnabled: Boolean = true,
     onToggleShortTracks: (Boolean) -> Unit,
+    onToggleAmoledMode: (Boolean) -> Unit = {},
+    onToggleDynamicColors: (Boolean) -> Unit = {},
     onApply: (Set<String>) -> Unit,
     onResetToAll: () -> Unit,
     onDismiss: () -> Unit
@@ -158,72 +162,82 @@ fun FolderFilterSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Переключатель порога длительности (< 30 с)
-            Row(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.Background)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleShortTracks(!showShortTracks)
-                    }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .heightIn(max = 420.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.short_tracks_toggle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Switch(
-                    checked = showShortTracks,
-                    onCheckedChange = { enabled ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleShortTracks(enabled)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = SideBColors.OnAccent,
-                        checkedTrackColor = SideBColors.Accent,
-                        uncheckedThumbColor = SideBColors.TextSecondary,
-                        uncheckedTrackColor = SideBColors.SurfaceElevated,
-                        uncheckedBorderColor = SideBColors.Outline
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = SideBColors.Outline)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (folders.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 36.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                item(key = "appearance_header") {
                     Text(
-                        text = "На устройстве пока не найдено папок с аудио",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SideBColors.TextSecondary
+                        text = stringResource(R.string.appearance_section_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SideBColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 340.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+
+                item(key = "toggle_amoled") {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.amoled_mode_title),
+                        subtitle = stringResource(R.string.amoled_mode_subtitle),
+                        checked = amoledMode,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleAmoledMode(enabled)
+                        }
+                    )
+                }
+
+                item(key = "toggle_dynamic_colors") {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.dynamic_colors_title),
+                        subtitle = stringResource(R.string.dynamic_colors_subtitle),
+                        checked = dynamicColorsEnabled,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleDynamicColors(enabled)
+                        }
+                    )
+                }
+
+                item(key = "toggle_short_tracks") {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.short_tracks_toggle),
+                        subtitle = null,
+                        checked = showShortTracks,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleShortTracks(enabled)
+                        }
+                    )
+                }
+
+                item(key = "folders_divider") {
+                    HorizontalDivider(
+                        color = SideBColors.Outline,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+
+                if (folders.isEmpty()) {
+                    item(key = "folders_empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "На устройстве пока не найдено папок с аудио",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SideBColors.TextSecondary
+                            )
+                        }
+                    }
+                } else {
                     items(folders, key = { it.path }) { folder ->
                         val isChecked = folder.path in selectedPaths
                         FolderSelectableRow(
@@ -242,7 +256,7 @@ fun FolderFilterSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -293,6 +307,60 @@ fun FolderFilterSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SideBColors.Background)
+            .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = SideBColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SideBColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = SideBColors.OnAccent,
+                checkedTrackColor = SideBColors.Accent,
+                uncheckedThumbColor = SideBColors.TextSecondary,
+                uncheckedTrackColor = SideBColors.SurfaceElevated,
+                uncheckedBorderColor = SideBColors.Outline
+            )
+        )
     }
 }
 
