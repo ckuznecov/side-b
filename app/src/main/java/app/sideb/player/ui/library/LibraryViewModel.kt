@@ -44,6 +44,9 @@ data class LibraryUiState(
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
+    val recentlyPlayedTracks: List<Track> = emptyList(),
+    val mostPlayedTracks: List<Track> = emptyList(),
+    val trackPlayCounts: Map<String, Int> = emptyMap(),
     val playlists: List<PlaylistSummary> = emptyList(),
     val visibleFolders: List<AudioFolder> = emptyList(),
     val allFolders: List<AudioFolder> = emptyList(),
@@ -52,6 +55,8 @@ data class LibraryUiState(
     val favoriteTrackKeys: Set<String> = emptySet(),
     val hiddenTrackKeys: Set<String> = emptySet(),
     val showShortTracks: Boolean = false,
+    val amoledMode: Boolean = false,
+    val dynamicColorsEnabled: Boolean = true,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
     val openedFolderPath: String? = null,
@@ -60,6 +65,8 @@ data class LibraryUiState(
     val openedPlaylistId: String? = null,
     val openedPlaylistName: String? = null,
     val isOpenedPlaylistFavorites: Boolean = false,
+    val isOpenedPlaylistRecent: Boolean = false,
+    val isOpenedPlaylistMostPlayed: Boolean = false,
     val openedPlaylistTracks: List<Track> = emptyList(),
     val isSearchActive: Boolean = false,
     val searchQuery: String = "",
@@ -92,6 +99,9 @@ private data class CachedLibraryData(
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
+    val recentlyPlayedTracks: List<Track> = emptyList(),
+    val mostPlayedTracks: List<Track> = emptyList(),
+    val trackPlayCounts: Map<String, Int> = emptyMap(),
     val playlists: List<PlaylistSummary> = emptyList(),
     val visibleFolders: List<AudioFolder> = emptyList(),
     val allFolders: List<AudioFolder> = emptyList(),
@@ -100,6 +110,8 @@ private data class CachedLibraryData(
     val favoriteTrackKeys: Set<String> = emptySet(),
     val hiddenTrackKeys: Set<String> = emptySet(),
     val showShortTracks: Boolean = false,
+    val amoledMode: Boolean = false,
+    val dynamicColorsEnabled: Boolean = true,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
 )
 
@@ -160,6 +172,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
+        val recentlyPlayedTracks = prefs.recentTrackKeys.mapNotNull { key -> tracksByKey[key] }
+        val mostPlayedTracks = prefs.trackPlayCounts.entries
+            .asSequence()
+            .filter { it.value > 0 }
+            .mapNotNull { (key, count) -> tracksByKey[key]?.let { it to count } }
+            .sortedWith { a, b ->
+                val countCmp = b.second.compareTo(a.second)
+                if (countCmp != 0) countCmp else russianCollator.compare(a.first.title, b.first.title)
+            }
+            .take(MOST_PLAYED_LIMIT)
+            .map { it.first }
+            .toList()
+
         CachedLibraryData(
             hasAudioPermission = scan.hasAudioPermission,
             isScanning = scan.isScanning,
@@ -169,6 +194,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             totalTracksOnDevice = activeTracks.size,
             visibleTracks = sortedVisibleTracks,
             favoriteTracks = favoriteTracks,
+            recentlyPlayedTracks = recentlyPlayedTracks,
+            mostPlayedTracks = mostPlayedTracks,
+            trackPlayCounts = prefs.trackPlayCounts,
             playlists = playlistSummaries,
             visibleFolders = visibleFolders,
             allFolders = allFolders,
@@ -177,6 +205,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             favoriteTrackKeys = prefs.favoriteTrackKeys,
             hiddenTrackKeys = prefs.hiddenTrackKeys,
             showShortTracks = prefs.showShortTracks,
+            amoledMode = prefs.amoledMode,
+            dynamicColorsEnabled = prefs.dynamicColorsEnabled,
             sortOption = prefs.sortOption
         )
     }.flowOn(Dispatchers.Default)
@@ -198,18 +228,24 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val isOpenedFavorites = controls.openedPlaylistId == FAVORITES_PLAYLIST_ID
-        val openedPlaylistSummary = if (!isOpenedFavorites && controls.openedPlaylistId != null) {
+        val isOpenedRecent = controls.openedPlaylistId == RECENT_PLAYLIST_ID
+        val isOpenedMostPlayed = controls.openedPlaylistId == MOST_PLAYED_PLAYLIST_ID
+        val isSpecialPlaylist = isOpenedFavorites || isOpenedRecent || isOpenedMostPlayed
+
+        val openedPlaylistSummary = if (!isSpecialPlaylist && controls.openedPlaylistId != null) {
             cached.playlists.firstOrNull { it.id == controls.openedPlaylistId }
         } else {
             null
         }
         val validOpenedPlaylistId = when {
-            isOpenedFavorites -> FAVORITES_PLAYLIST_ID
+            isSpecialPlaylist -> controls.openedPlaylistId
             openedPlaylistSummary != null -> openedPlaylistSummary.id
             else -> null
         }
         val openedPlaylistTracks = when {
             isOpenedFavorites -> cached.favoriteTracks
+            isOpenedRecent -> cached.recentlyPlayedTracks
+            isOpenedMostPlayed -> cached.mostPlayedTracks
             openedPlaylistSummary != null -> openedPlaylistSummary.tracks
             else -> emptyList()
         }
@@ -235,6 +271,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             totalTracksOnDevice = cached.totalTracksOnDevice,
             visibleTracks = cached.visibleTracks,
             favoriteTracks = cached.favoriteTracks,
+            recentlyPlayedTracks = cached.recentlyPlayedTracks,
+            mostPlayedTracks = cached.mostPlayedTracks,
+            trackPlayCounts = cached.trackPlayCounts,
             playlists = cached.playlists,
             visibleFolders = cached.visibleFolders,
             allFolders = cached.allFolders,
@@ -243,6 +282,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             favoriteTrackKeys = cached.favoriteTrackKeys,
             hiddenTrackKeys = cached.hiddenTrackKeys,
             showShortTracks = cached.showShortTracks,
+            amoledMode = cached.amoledMode,
+            dynamicColorsEnabled = cached.dynamicColorsEnabled,
             sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
             openedFolderPath = validOpenedFolder,
@@ -251,6 +292,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             openedPlaylistId = validOpenedPlaylistId,
             openedPlaylistName = openedPlaylistSummary?.name,
             isOpenedPlaylistFavorites = isOpenedFavorites,
+            isOpenedPlaylistRecent = isOpenedRecent,
+            isOpenedPlaylistMostPlayed = isOpenedMostPlayed,
             openedPlaylistTracks = openedPlaylistTracks,
             isSearchActive = controls.isSearchActive,
             searchQuery = controls.searchQuery,
@@ -413,6 +456,24 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun openRecentlyPlayedPlaylist() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.PLAYLISTS,
+                openedPlaylistId = RECENT_PLAYLIST_ID
+            )
+        }
+    }
+
+    fun openMostPlayedPlaylist() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.PLAYLISTS,
+                openedPlaylistId = MOST_PLAYED_PLAYLIST_ID
+            )
+        }
+    }
+
     fun openPlaylist(playlistId: String) {
         _controlsState.update {
             it.copy(
@@ -448,6 +509,30 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun resetFolderWhitelist() {
         viewModelScope.launch {
             preferences.resetFolderWhitelist()
+        }
+    }
+
+    fun setAmoledMode(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setAmoledMode(enabled)
+        }
+    }
+
+    fun setDynamicColorsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setDynamicColorsEnabled(enabled)
+        }
+    }
+
+    fun clearRecentHistory() {
+        viewModelScope.launch {
+            preferences.clearRecentHistory()
+        }
+    }
+
+    fun clearPlayStats() {
+        viewModelScope.launch {
+            preferences.clearPlayStats()
         }
     }
 
@@ -635,6 +720,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         const val FAVORITES_PLAYLIST_ID = "__sideb_favorites__"
+        const val RECENT_PLAYLIST_ID = "__sideb_recent__"
+        const val MOST_PLAYED_PLAYLIST_ID = "__sideb_most_played__"
+        private const val MOST_PLAYED_LIMIT = 50
         private const val RESUME_RESCAN_COOLDOWN_MS = 3_000L
     }
 }
