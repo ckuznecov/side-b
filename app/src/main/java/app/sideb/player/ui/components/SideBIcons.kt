@@ -928,4 +928,43 @@ object SideBIcons {
             }
         }.build()
     }
+
+    val History: ImageVector by lazy {
+        ImageVector.Builder("SideB.History", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.0f, 7.5f)
+                arcTo(7.5f, 7.5f, 0f, true, true, 4.5f, 12.0f)
+                moveTo(5.6f, 4.5f)
+                verticalLineTo(8.3f)
+                horizontalLineTo(9.4f)
+                moveTo(12f, 8.2f)
+                verticalLineTo(12.2f)
+                lineTo(14.8f, 13.8f)
+            }
+        }.build()
+    }
+
+    val BarChart: ImageVector by lazy {
+        ImageVector.Builder("SideB.BarChart", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(4.5f, 19.5f)
+                horizontalLineTo(19.5f)
+                moveTo(7.5f, 16.5f)
+                verticalLineTo(11.5f)
+                moveTo(12f, 16.5f)
+                verticalLineTo(5.5f)
+                moveTo(16.5f, 16.5f)
+                verticalLineTo(8.5f)
+            }
+        }.build()
+    }
 }
