@@ -56,7 +56,11 @@ data class LibraryPreferences(
     val showShortTracks: Boolean = false,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val playbackSnapshot: PlaybackSnapshot = PlaybackSnapshot(),
-    val audioSettings: AudioSettings = AudioSettings()
+    val audioSettings: AudioSettings = AudioSettings(),
+    val amoledMode: Boolean = false,
+    val dynamicColorsEnabled: Boolean = true,
+    val recentTrackKeys: List<String> = emptyList(),
+    val trackPlayCounts: Map<String, Int> = emptyMap()
 )
 
 class PreferencesRepository(context: Context) {
@@ -82,6 +86,11 @@ class PreferencesRepository(context: Context) {
         val EQUALIZER_ENABLED = booleanPreferencesKey("equalizer_enabled")
         val EQUALIZER_PRESET_ID = stringPreferencesKey("equalizer_preset_id")
         val EQUALIZER_BANDS = stringPreferencesKey("equalizer_bands_mb")
+
+        val AMOLED_MODE = booleanPreferencesKey("amoled_mode")
+        val DYNAMIC_COLORS_ENABLED = booleanPreferencesKey("dynamic_colors_enabled")
+        val RECENT_TRACK_KEYS_JSON = stringPreferencesKey("recent_track_keys_json")
+        val TRACK_PLAY_COUNTS_JSON = stringPreferencesKey("track_play_counts_json")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
@@ -110,7 +119,11 @@ class PreferencesRepository(context: Context) {
                     ?.takeIf { it.isNotBlank() }
                     ?: AudioSettings.DEFAULT_EQ_PRESET_ID,
                 equalizerBandLevelsMb = decodeEqualizerBands(prefs[Keys.EQUALIZER_BANDS])
-            )
+            ),
+            amoledMode = prefs[Keys.AMOLED_MODE] ?: false,
+            dynamicColorsEnabled = prefs[Keys.DYNAMIC_COLORS_ENABLED] ?: true,
+            recentTrackKeys = decodeRecentTrackKeys(prefs[Keys.RECENT_TRACK_KEYS_JSON]),
+            trackPlayCounts = decodeTrackPlayCounts(prefs[Keys.TRACK_PLAY_COUNTS_JSON])
         )
     }
 
@@ -327,6 +340,59 @@ class PreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun setAmoledMode(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AMOLED_MODE] = enabled
+        }
+    }
+
+    suspend fun setDynamicColorsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DYNAMIC_COLORS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun recordTrackPlay(stableKey: String) {
+        if (stableKey.isBlank()) return
+        dataStore.edit { prefs ->
+            val currentRecent = decodeRecentTrackKeys(prefs[Keys.RECENT_TRACK_KEYS_JSON])
+            val updatedRecent = buildList {
+                add(stableKey)
+                currentRecent.forEach { key ->
+                    if (key != stableKey && size < MAX_RECENT_TRACKS) {
+                        add(key)
+                    }
+                }
+            }
+            prefs[Keys.RECENT_TRACK_KEYS_JSON] = encodeRecentTrackKeys(updatedRecent)
+
+            val counts = decodeTrackPlayCounts(prefs[Keys.TRACK_PLAY_COUNTS_JSON]).toMutableMap()
+            val nextCount = ((counts[stableKey] ?: 0) + 1).coerceAtMost(999_999)
+            counts[stableKey] = nextCount
+            val trimmedCounts = if (counts.size > MAX_STAT_ENTRIES) {
+                counts.entries
+                    .sortedByDescending { it.value }
+                    .take(MAX_STAT_ENTRIES)
+                    .associate { it.key to it.value }
+            } else {
+                counts
+            }
+            prefs[Keys.TRACK_PLAY_COUNTS_JSON] = encodeTrackPlayCounts(trimmedCounts)
+        }
+    }
+
+    suspend fun clearRecentHistory() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.RECENT_TRACK_KEYS_JSON)
+        }
+    }
+
+    suspend fun clearPlayStats() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.TRACK_PLAY_COUNTS_JSON)
+        }
+    }
+
     suspend fun savePlaybackSnapshot(
         trackKey: String?,
         positionMs: Long,
@@ -407,6 +473,54 @@ class PreferencesRepository(context: Context) {
         return array.toString()
     }
 
+    private fun decodeRecentTrackKeys(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val key = array.optString(i)
+                    if (key.isNotBlank() && key !in this) {
+                        add(key)
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeRecentTrackKeys(keys: List<String>): String {
+        val array = JSONArray()
+        keys.forEach { array.put(it) }
+        return array.toString()
+    }
+
+    private fun decodeTrackPlayCounts(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, Int>(obj.length())
+            val iterator = obj.keys()
+            while (iterator.hasNext()) {
+                val key = iterator.next()
+                val count = obj.optInt(key, 0)
+                if (key.isNotBlank() && count > 0) {
+                    result[key] = count
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeTrackPlayCounts(counts: Map<String, Int>): String {
+        val obj = JSONObject()
+        counts.forEach { (key, count) ->
+            if (key.isNotBlank() && count > 0) {
+                obj.put(key, count)
+            }
+        }
+        return obj.toString()
+    }
+
     private fun decodeEqualizerBands(raw: String?): List<Int> {
         if (raw.isNullOrBlank()) return AudioSettings.DEFAULT_EQ_BANDS
         val parsed = raw.split(",").mapNotNull { it.trim().toIntOrNull() }
@@ -417,5 +531,10 @@ class PreferencesRepository(context: Context) {
         return List(AudioSettings.EQ_BAND_COUNT) { idx ->
             levels.getOrElse(idx) { 0 }.coerceIn(-1500, 1500)
         }
+    }
+
+    companion object {
+        private const val MAX_RECENT_TRACKS = 50
+        private const val MAX_STAT_ENTRIES = 500
     }
 }
