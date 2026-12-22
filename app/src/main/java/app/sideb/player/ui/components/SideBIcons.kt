@@ -967,4 +967,66 @@ object SideBIcons {
             }
         }.build()
     }
+
+    val Contrast: ImageVector by lazy {
+        ImageVector.Builder("SideB.Contrast", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3.5f)
+                arcTo(8.5f, 8.5f, 0f, true, false, 12f, 20.5f)
+                arcTo(8.5f, 8.5f, 0f, true, false, 12f, 3.5f)
+                close()
+            }
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12f, 3.5f)
+                arcTo(8.5f, 8.5f, 0f, false, true, 12f, 20.5f)
+                close()
+            }
+        }.build()
+    }
+
+    val Palette: ImageVector by lazy {
+        ImageVector.Builder("SideB.Palette", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3.5f)
+                curveTo(7.3f, 3.5f, 3.5f, 7.1f, 3.5f, 11.7f)
+                curveTo(3.5f, 16.4f, 7.3f, 20.2f, 12f, 20.2f)
+                curveTo(13.4f, 20.2f, 14.3f, 19.3f, 14.3f, 18.1f)
+                curveTo(14.3f, 17.5f, 14.0f, 17.0f, 13.7f, 16.6f)
+                curveTo(13.4f, 16.2f, 13.3f, 15.8f, 13.5f, 15.3f)
+                curveTo(13.8f, 14.8f, 14.3f, 14.5f, 14.9f, 14.5f)
+                horizontalLineTo(16.6f)
+                curveTo(18.8f, 14.5f, 20.5f, 12.9f, 20.5f, 10.8f)
+                curveTo(20.5f, 6.7f, 16.7f, 3.5f, 12f, 3.5f)
+                close()
+            }
+            path(fill = SolidColor(Color.White)) {
+                moveTo(7.5f, 10.6f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 7.5f, 13.0f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 7.5f, 10.6f)
+                close()
+                moveTo(9.8f, 7.1f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 9.8f, 9.5f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 9.8f, 7.1f)
+                close()
+                moveTo(14.2f, 7.1f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 14.2f, 9.5f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 14.2f, 7.1f)
+                close()
+                moveTo(16.5f, 10.2f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 16.5f, 12.6f)
+                arcTo(1.2f, 1.2f, 0f, true, false, 16.5f, 10.2f)
+                close()
+            }
+        }.build()
+    }
 }

@@ -30,8 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -61,12 +59,6 @@ fun FolderFilterSheet(
     folders: List<AudioFolder>,
     whitelistConfigured: Boolean,
     allowedFolders: Set<String>,
-    showShortTracks: Boolean,
-    amoledMode: Boolean = false,
-    dynamicColorsEnabled: Boolean = true,
-    onToggleShortTracks: (Boolean) -> Unit,
-    onToggleAmoledMode: (Boolean) -> Unit = {},
-    onToggleDynamicColors: (Boolean) -> Unit = {},
     onApply: (Set<String>) -> Unit,
     onResetToAll: () -> Unit,
     onDismiss: () -> Unit
@@ -126,7 +118,12 @@ fun FolderFilterSheet(
                         selectedTracksCount
                     )
                     Text(
-                        text = "Выбрано: ${selectedPaths.size} из ${folders.size} · $tracksLabel",
+                        text = stringResource(
+                            R.string.folder_sheet_selected_summary,
+                            selectedPaths.size,
+                            folders.size,
+                            tracksLabel
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = SideBColors.TextSecondary,
                         maxLines = 1,
@@ -161,6 +158,8 @@ fun FolderFilterSheet(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = SideBColors.Outline)
+            Spacer(modifier = Modifier.height(8.dp))
 
             LazyColumn(
                 modifier = Modifier
@@ -169,59 +168,6 @@ fun FolderFilterSheet(
                 contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item(key = "appearance_header") {
-                    Text(
-                        text = stringResource(R.string.appearance_section_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SideBColors.TextSecondary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                }
-
-                item(key = "toggle_amoled") {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.amoled_mode_title),
-                        subtitle = stringResource(R.string.amoled_mode_subtitle),
-                        checked = amoledMode,
-                        onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleAmoledMode(enabled)
-                        }
-                    )
-                }
-
-                item(key = "toggle_dynamic_colors") {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.dynamic_colors_title),
-                        subtitle = stringResource(R.string.dynamic_colors_subtitle),
-                        checked = dynamicColorsEnabled,
-                        onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleDynamicColors(enabled)
-                        }
-                    )
-                }
-
-                item(key = "toggle_short_tracks") {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.short_tracks_toggle),
-                        subtitle = null,
-                        checked = showShortTracks,
-                        onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleShortTracks(enabled)
-                        }
-                    )
-                }
-
-                item(key = "folders_divider") {
-                    HorizontalDivider(
-                        color = SideBColors.Outline,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-                }
-
                 if (folders.isEmpty()) {
                     item(key = "folders_empty") {
                         Box(
@@ -231,7 +177,7 @@ fun FolderFilterSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "На устройстве пока не найдено папок с аудио",
+                                text = stringResource(R.string.folder_sheet_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = SideBColors.TextSecondary
                             )
@@ -310,58 +256,30 @@ fun FolderFilterSheet(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
-private fun SettingsSwitchRow(
-    title: String,
-    subtitle: String?,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+fun FolderFilterSheet(
+    folders: List<AudioFolder>,
+    whitelistConfigured: Boolean,
+    allowedFolders: Set<String>,
+    showShortTracks: Boolean,
+    amoledMode: Boolean = false,
+    dynamicColorsEnabled: Boolean = true,
+    onToggleShortTracks: (Boolean) -> Unit,
+    onToggleAmoledMode: (Boolean) -> Unit = {},
+    onToggleDynamicColors: (Boolean) -> Unit = {},
+    onApply: (Set<String>) -> Unit,
+    onResetToAll: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(SideBColors.Background)
-            .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = SideBColors.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = SideBColors.OnAccent,
-                checkedTrackColor = SideBColors.Accent,
-                uncheckedThumbColor = SideBColors.TextSecondary,
-                uncheckedTrackColor = SideBColors.SurfaceElevated,
-                uncheckedBorderColor = SideBColors.Outline
-            )
-        )
-    }
+    FolderFilterSheet(
+        folders = folders,
+        whitelistConfigured = whitelistConfigured,
+        allowedFolders = allowedFolders,
+        onApply = onApply,
+        onResetToAll = onResetToAll,
+        onDismiss = onDismiss
+    )
 }
 
 @Composable

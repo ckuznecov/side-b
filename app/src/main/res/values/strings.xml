@@ -144,6 +144,31 @@
     <string name="folder_sheet_title">Папки библиотеки</string>
     <string name="short_tracks_toggle">Показывать короткие треки (&lt; 30 с)</string>
 
+    <string name="tab_settings">Настройки</string>
+    <string name="settings_subtitle">Медиатека, звук и оформление</string>
+    <string name="settings_section_library">Медиатека и папки</string>
+    <string name="settings_section_audio">Звук и воспроизведение</string>
+    <string name="settings_section_history">История и статистика</string>
+    <string name="settings_folders_title">Папки</string>
+    <string name="settings_folders_empty">Папки с аудио не найдены</string>
+    <string name="settings_whitelist_title">Белый список папок</string>
+    <string name="settings_whitelist_all">Все папки</string>
+    <string name="settings_whitelist_selected">Выбрано %1$d из %2$d папок</string>
+    <string name="settings_short_tracks_subtitle">Включать записи и треки короче 30 секунд</string>
+    <string name="settings_rescan_title">Обновить медиатеку</string>
+    <string name="settings_rescan_subtitle">Пересканировать аудиофайлы на устройстве</string>
+    <string name="settings_rescan_running">Сканирование медиатеки…</string>
+    <string name="settings_eq_off">Выключен</string>
+    <string name="settings_eq_on_preset">Включён · %1$s</string>
+    <string name="settings_clear_history_title">Очистить историю прослушиваний</string>
+    <string name="settings_clear_history_empty">История пуста</string>
+    <string name="settings_clear_stats_title">Сбросить статистику прослушиваний</string>
+    <string name="settings_clear_stats_empty">Статистика пуста</string>
+    <string name="settings_history_count">В истории: %1$s</string>
+    <string name="settings_stats_count">В топе: %1$s</string>
+    <string name="folder_sheet_selected_summary">Выбрано: %1$d из %2$d · %3$s</string>
+    <string name="folder_sheet_empty">На устройстве пока не найдено папок с аудио</string>
+
     <plurals name="tracks_count">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>
