@@ -284,8 +284,6 @@ private fun SleepPresetTile(
 fun AudioSettingsSheet(
     audioSettings: AudioSettings,
     onSetPlaybackSpeed: (Float) -> Unit,
-    onSetSmoothFadeEnabled: (Boolean) -> Unit,
-    onSetGaplessEnabled: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -306,11 +304,55 @@ fun AudioSettingsSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 22.dp)
         ) {
-            Text(
-                text = stringResource(R.string.audio_settings_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = SideBColors.TextPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.playback_speed_label),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = SideBColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (abs(audioSettings.playbackSpeed - 1.0f) >= 0.01f) {
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetPlaybackSpeed(1.0f)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_reset),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SideBColors.TextSecondary
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SideBColors.AccentDim)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = formatPlaybackSpeed(audioSettings.playbackSpeed),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SideBColors.Accent
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(color = SideBColors.Outline)
             Spacer(modifier = Modifier.height(14.dp))
@@ -323,54 +365,6 @@ fun AudioSettingsSheet(
                     .border(1.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
                     .padding(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.playback_speed_label),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SideBColors.TextPrimary
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (abs(audioSettings.playbackSpeed - 1.0f) >= 0.01f) {
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSetPlaybackSpeed(1.0f)
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.action_reset),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SideBColors.TextSecondary
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SideBColors.AccentDim)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = formatPlaybackSpeed(audioSettings.playbackSpeed),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SideBColors.Accent
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
                 Slider(
                     value = audioSettings.playbackSpeed,
                     onValueChange = { raw ->
@@ -391,6 +385,8 @@ fun AudioSettingsSheet(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -432,77 +428,7 @@ fun AudioSettingsSheet(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            AudioToggleRow(
-                title = stringResource(R.string.smooth_fade_title),
-                subtitle = stringResource(R.string.smooth_fade_subtitle),
-                checked = audioSettings.smoothFadeEnabled,
-                onCheckedChange = { enabled ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSetSmoothFadeEnabled(enabled)
-                }
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            AudioToggleRow(
-                title = stringResource(R.string.gapless_title),
-                subtitle = stringResource(R.string.gapless_subtitle),
-                checked = audioSettings.gaplessEnabled,
-                onCheckedChange = { enabled ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSetGaplessEnabled(enabled)
-                }
-            )
         }
-    }
-}
-
-@Composable
-private fun AudioToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(SideBColors.Background)
-            .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = SideBColors.TextPrimary
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = SideBColors.TextSecondary
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = SideBColors.OnAccent,
-                checkedTrackColor = SideBColors.Accent,
-                uncheckedThumbColor = SideBColors.TextSecondary,
-                uncheckedTrackColor = SideBColors.SurfaceElevated,
-                uncheckedBorderColor = SideBColors.Outline
-            )
-        )
     }
 }
 

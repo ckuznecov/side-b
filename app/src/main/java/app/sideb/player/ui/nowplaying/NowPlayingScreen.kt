@@ -88,7 +88,6 @@ import androidx.media3.common.Player
 import app.sideb.player.R
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
-import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.PlaybackRuntimeBridge
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.player.RemovedQueueEntry
@@ -127,13 +126,6 @@ fun NowPlayingScreen(
     onSetSleepTimerEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
-    onSetSmoothFadeEnabled: (Boolean) -> Unit,
-    onSetGaplessEnabled: (Boolean) -> Unit,
-    onSetEqualizerEnabled: (Boolean) -> Unit,
-    onSelectEqualizerPreset: (BuiltInEqPreset) -> Unit,
-    onSetEqualizerBandLevel: (Int, Int) -> Unit,
-    onResetEqualizer: () -> Unit,
-    onOpenSystemEqualizer: () -> Unit,
     onNavigateToFolder: (String) -> Unit,
     onDismiss: () -> Unit,
     onDismissBySwipe: () -> Unit
@@ -171,7 +163,6 @@ fun NowPlayingScreen(
         var showTrackDetails by rememberSaveable { mutableStateOf(false) }
         var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }
         var showAudioSettingsSheet by rememberSaveable { mutableStateOf(false) }
-        var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
         var showMoreMenu by rememberSaveable { mutableStateOf(false) }
         var isScrubbing by remember { mutableStateOf(false) }
         var scrubFraction by remember { mutableFloatStateOf(0f) }
@@ -222,7 +213,6 @@ fun NowPlayingScreen(
                 !showTrackDetails &&
                 !showSleepTimerSheet &&
                 !showAudioSettingsSheet &&
-                !showEqualizerSheet &&
                 !showMoreMenu
         ) {
             onDismiss()
@@ -414,7 +404,6 @@ fun NowPlayingScreen(
                                     onCycleRepeat = onCycleRepeat,
                                     onOpenSleepTimer = { showSleepTimerSheet = true },
                                     onOpenAudioSettings = { showAudioSettingsSheet = true },
-                                    onOpenEqualizer = { showEqualizerSheet = true },
                                     onOpenQueue = openQueueSheet
                                 )
                             }
@@ -475,7 +464,6 @@ fun NowPlayingScreen(
                             onCycleRepeat = onCycleRepeat,
                             onOpenSleepTimer = { showSleepTimerSheet = true },
                             onOpenAudioSettings = { showAudioSettingsSheet = true },
-                            onOpenEqualizer = { showEqualizerSheet = true },
                             onOpenQueue = openQueueSheet
                         )
                     }
@@ -512,22 +500,7 @@ fun NowPlayingScreen(
             AudioSettingsSheet(
                 audioSettings = playbackState.audioSettings,
                 onSetPlaybackSpeed = onSetPlaybackSpeed,
-                onSetSmoothFadeEnabled = onSetSmoothFadeEnabled,
-                onSetGaplessEnabled = onSetGaplessEnabled,
                 onDismiss = { showAudioSettingsSheet = false }
-            )
-        }
-
-        if (showEqualizerSheet) {
-            EqualizerSheet(
-                audioSettings = playbackState.audioSettings,
-                hardwareInfo = playbackState.equalizerHardwareInfo,
-                onSetEnabled = onSetEqualizerEnabled,
-                onSelectPreset = onSelectEqualizerPreset,
-                onBandLevelChange = onSetEqualizerBandLevel,
-                onReset = onResetEqualizer,
-                onOpenSystemEqualizer = onOpenSystemEqualizer,
-                onDismiss = { showEqualizerSheet = false }
             )
         }
 
@@ -894,7 +867,6 @@ private fun NowPlayingControlsBlock(
     onCycleRepeat: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenAudioSettings: () -> Unit,
-    onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -903,8 +875,6 @@ private fun NowPlayingControlsBlock(
 
     val sleepActive = playbackState.sleepTimer.isActive
     val speedModified = abs(playbackState.audioSettings.playbackSpeed - 1.0f) >= 0.01f
-    val eqActive = playbackState.audioSettings.equalizerEnabled &&
-        playbackState.equalizerHardwareInfo.isSupported
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1160,30 +1130,6 @@ private fun NowPlayingControlsBlock(
                     fontWeight = FontWeight.SemiBold,
                     color = if (speedModified) SideBColors.Accent else SideBColors.TextPrimary,
                     maxLines = 1
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (eqActive) SideBColors.AccentDim else SideBColors.SurfaceCard)
-                    .border(
-                        1.dp,
-                        if (eqActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenEqualizer()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = SideBIcons.Equalizer,
-                    contentDescription = stringResource(R.string.equalizer_title),
-                    tint = if (eqActive) SideBColors.Accent else SideBColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
                 )
             }
 
