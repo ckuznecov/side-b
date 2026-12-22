@@ -31,8 +31,8 @@ import java.util.Locale
 
 enum class LibraryTab {
     TRACKS,
-    FOLDERS,
-    PLAYLISTS
+    PLAYLISTS,
+    SETTINGS
 }
 
 data class LibraryUiState(
@@ -59,6 +59,7 @@ data class LibraryUiState(
     val dynamicColorsEnabled: Boolean = true,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
+    val isSettingsFoldersOpen: Boolean = false,
     val openedFolderPath: String? = null,
     val openedFolderName: String? = null,
     val openedFolderTracks: List<Track> = emptyList(),
@@ -84,6 +85,7 @@ private data class ScanState(
 
 private data class LibraryControlsState(
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
+    val isSettingsFoldersOpen: Boolean = false,
     val openedFolderPath: String? = null,
     val openedPlaylistId: String? = null,
     val isSearchActive: Boolean = false,
@@ -286,6 +288,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             dynamicColorsEnabled = cached.dynamicColorsEnabled,
             sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
+            isSettingsFoldersOpen = controls.isSettingsFoldersOpen || validOpenedFolder != null,
             openedFolderPath = validOpenedFolder,
             openedFolderName = openedFolderName,
             openedFolderTracks = openedFolderTracks,
@@ -410,11 +413,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTab(tab: LibraryTab) {
         _controlsState.update { current ->
-            val keepFolder = tab == LibraryTab.FOLDERS && current.selectedTab != LibraryTab.FOLDERS
+            val keepSettingsNav = tab == LibraryTab.SETTINGS && current.selectedTab != LibraryTab.SETTINGS
             val keepPlaylist = tab == LibraryTab.PLAYLISTS && current.selectedTab != LibraryTab.PLAYLISTS
             current.copy(
                 selectedTab = tab,
-                openedFolderPath = if (keepFolder) current.openedFolderPath else null,
+                isSettingsFoldersOpen = if (keepSettingsNav) current.isSettingsFoldersOpen else false,
+                openedFolderPath = if (keepSettingsNav) current.openedFolderPath else null,
                 openedPlaylistId = if (keepPlaylist) current.openedPlaylistId else null,
                 isSearchActive = false,
                 searchQuery = ""
@@ -422,10 +426,30 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun openSettingsFolders() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.SETTINGS,
+                isSettingsFoldersOpen = true,
+                openedFolderPath = null
+            )
+        }
+    }
+
+    fun closeSettingsFolders() {
+        _controlsState.update {
+            it.copy(
+                isSettingsFoldersOpen = false,
+                openedFolderPath = null
+            )
+        }
+    }
+
     fun openFolder(folderPath: String) {
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.FOLDERS,
+                selectedTab = LibraryTab.SETTINGS,
+                isSettingsFoldersOpen = true,
                 openedFolderPath = folderPath
             )
         }
@@ -435,7 +459,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (folderPath.isBlank()) return
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.FOLDERS,
+                selectedTab = LibraryTab.SETTINGS,
+                isSettingsFoldersOpen = true,
                 openedFolderPath = folderPath,
                 isSearchActive = false,
                 searchQuery = ""
@@ -444,7 +469,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeFolder() {
-        _controlsState.update { it.copy(openedFolderPath = null) }
+        _controlsState.update {
+            it.copy(
+                isSettingsFoldersOpen = true,
+                openedFolderPath = null
+            )
+        }
     }
 
     fun openFavoritesPlaylist() {

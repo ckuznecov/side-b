@@ -86,18 +86,18 @@ fun SideBBottomNavBar(
             )
 
             BottomNavItem(
-                label = stringResource(R.string.tab_folders),
-                icon = SideBIcons.Folder,
-                selected = selectedTab == LibraryTab.FOLDERS,
-                onClick = { onSelectTab(LibraryTab.FOLDERS) },
-                modifier = Modifier.weight(1f)
-            )
-
-            BottomNavItem(
                 label = stringResource(R.string.tab_playlists),
                 icon = SideBIcons.PlaylistPlay,
                 selected = selectedTab == LibraryTab.PLAYLISTS,
                 onClick = { onSelectTab(LibraryTab.PLAYLISTS) },
+                modifier = Modifier.weight(1f)
+            )
+
+            BottomNavItem(
+                label = stringResource(R.string.tab_settings),
+                icon = SideBIcons.Settings,
+                selected = selectedTab == LibraryTab.SETTINGS,
+                onClick = { onSelectTab(LibraryTab.SETTINGS) },
                 modifier = Modifier.weight(1f)
             )
 

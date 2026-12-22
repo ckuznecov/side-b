@@ -95,7 +95,9 @@ import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.TrackSortOption
 import app.sideb.player.data.formatDuration
+import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.PlaybackUiState
+import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
@@ -114,6 +116,8 @@ fun LibraryScreen(
     imageLoader: ImageLoader,
     onRescan: (Boolean) -> Unit,
     onSelectTab: (LibraryTab) -> Unit,
+    onOpenSettingsFolders: () -> Unit,
+    onCloseSettingsFolders: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onNavigateToFolder: (String) -> Unit,
     onCloseFolder: () -> Unit,
@@ -137,6 +141,14 @@ fun LibraryScreen(
     onToggleShortTracks: (Boolean) -> Unit,
     onToggleAmoledMode: (Boolean) -> Unit,
     onToggleDynamicColors: (Boolean) -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSmoothFadeEnabled: (Boolean) -> Unit,
+    onSetGaplessEnabled: (Boolean) -> Unit,
+    onSetEqualizerEnabled: (Boolean) -> Unit,
+    onSelectEqualizerPreset: (BuiltInEqPreset) -> Unit,
+    onSetEqualizerBandLevel: (Int, Int) -> Unit,
+    onResetEqualizer: () -> Unit,
+    onOpenSystemEqualizer: () -> Unit,
     onApplyFolders: (Set<String>) -> Unit,
     onResetFolders: () -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -156,6 +168,7 @@ fun LibraryScreen(
 
     var showFolderSheet by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
+    var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
     var actionMenuTrack by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
@@ -169,6 +182,7 @@ fun LibraryScreen(
     var isReorderingPlaylist by rememberSaveable { mutableStateOf(false) }
 
     val tracksListState = rememberLazyListState()
+    val settingsListState = rememberLazyListState()
     val foldersListState = rememberLazyListState()
     val playlistsOverviewListState = rememberLazyListState()
     val openedPlaylistListState = rememberLazyListState()
@@ -190,9 +204,15 @@ fun LibraryScreen(
 
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
+    val isFolderOpened = uiState.selectedTab == LibraryTab.SETTINGS && uiState.openedFolderPath != null
+    val isSettingsFoldersOpened = uiState.selectedTab == LibraryTab.SETTINGS &&
+        uiState.isSettingsFoldersOpen &&
+        !isFolderOpened
+
     val canHandleBack = uiState.isSearchActive ||
         isReorderingPlaylist ||
-        (uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null) ||
+        isFolderOpened ||
+        isSettingsFoldersOpened ||
         (uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null) ||
         uiState.selectedTab != LibraryTab.TRACKS
 
@@ -200,7 +220,8 @@ fun LibraryScreen(
         when {
             uiState.isSearchActive -> onSetSearchActive(false)
             isReorderingPlaylist -> isReorderingPlaylist = false
-            uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null -> onCloseFolder()
+            isFolderOpened -> onCloseFolder()
+            isSettingsFoldersOpened -> onCloseSettingsFolders()
             uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null -> onClosePlaylist()
             uiState.selectedTab != LibraryTab.TRACKS -> onSelectTab(LibraryTab.TRACKS)
         }
@@ -216,18 +237,13 @@ fun LibraryScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     when {
                         uiState.isSearchActive -> onSetSearchActive(false)
-                        uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null -> {
-                            onCloseFolder()
-                        }
+                        isFolderOpened -> onCloseFolder()
+                        isSettingsFoldersOpened -> onCloseSettingsFolders()
                         uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null -> {
                             isReorderingPlaylist = false
                             onClosePlaylist()
                         }
                     }
-                },
-                onOpenFolderFilter = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showFolderSheet = true
                 },
                 onRescan = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -337,6 +353,52 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     when {
+                        uiState.selectedTab == LibraryTab.SETTINGS &&
+                            !uiState.isSettingsFoldersOpen &&
+                            uiState.openedFolderPath == null -> {
+                            val existingFolderPaths = remember(uiState.allFolders) {
+                                uiState.allFolders.map { it.path }.toSet()
+                            }
+                            val selectedFoldersCount = remember(
+                                existingFolderPaths,
+                                uiState.allowedFolders,
+                                uiState.whitelistConfigured
+                            ) {
+                                if (uiState.whitelistConfigured) {
+                                    uiState.allowedFolders.intersect(existingFolderPaths).size
+                                } else {
+                                    uiState.allFolders.size
+                                }
+                            }
+                            SettingsContent(
+                                visibleFoldersCount = uiState.visibleFolders.size,
+                                allFoldersCount = uiState.allFolders.size,
+                                whitelistConfigured = uiState.whitelistConfigured,
+                                selectedFoldersCount = selectedFoldersCount,
+                                showShortTracks = uiState.showShortTracks,
+                                isScanning = uiState.isScanning,
+                                audioSettings = playbackState.audioSettings,
+                                equalizerHardwareInfo = playbackState.equalizerHardwareInfo,
+                                amoledMode = uiState.amoledMode,
+                                dynamicColorsEnabled = uiState.dynamicColorsEnabled,
+                                recentCount = uiState.recentlyPlayedTracks.size,
+                                mostPlayedCount = uiState.mostPlayedTracks.size,
+                                listState = settingsListState,
+                                onOpenFolders = onOpenSettingsFolders,
+                                onOpenWhitelist = { showFolderSheet = true },
+                                onToggleShortTracks = onToggleShortTracks,
+                                onRescan = { onRescan(false) },
+                                onOpenEqualizer = { showEqualizerSheet = true },
+                                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                                onSetSmoothFadeEnabled = onSetSmoothFadeEnabled,
+                                onSetGaplessEnabled = onSetGaplessEnabled,
+                                onToggleAmoledMode = onToggleAmoledMode,
+                                onToggleDynamicColors = onToggleDynamicColors,
+                                onClearRecentHistory = onClearRecentHistory,
+                                onClearPlayStats = onClearPlayStats
+                            )
+                        }
+
                         uiState.isScanning && !uiState.hasCompletedInitialScan -> {
                             ScanningPlaceholder()
                         }
@@ -393,7 +455,7 @@ fun LibraryScreen(
                             )
                         }
 
-                        uiState.selectedTab == LibraryTab.FOLDERS -> {
+                        uiState.selectedTab == LibraryTab.SETTINGS -> {
                             if (uiState.openedFolderPath != null) {
                                 val folderSourceId = "folder:${uiState.openedFolderPath}:${uiState.sortOption.name}"
                                 TracksListContent(
@@ -629,15 +691,22 @@ fun LibraryScreen(
             folders = uiState.allFolders,
             whitelistConfigured = uiState.whitelistConfigured,
             allowedFolders = uiState.allowedFolders,
-            showShortTracks = uiState.showShortTracks,
-            amoledMode = uiState.amoledMode,
-            dynamicColorsEnabled = uiState.dynamicColorsEnabled,
-            onToggleShortTracks = onToggleShortTracks,
-            onToggleAmoledMode = onToggleAmoledMode,
-            onToggleDynamicColors = onToggleDynamicColors,
             onApply = onApplyFolders,
             onResetToAll = onResetFolders,
             onDismiss = { showFolderSheet = false }
+        )
+    }
+
+    if (showEqualizerSheet) {
+        EqualizerSheet(
+            audioSettings = playbackState.audioSettings,
+            hardwareInfo = playbackState.equalizerHardwareInfo,
+            onSetEnabled = onSetEqualizerEnabled,
+            onSelectPreset = onSelectEqualizerPreset,
+            onBandLevelChange = onSetEqualizerBandLevel,
+            onReset = onResetEqualizer,
+            onOpenSystemEqualizer = onOpenSystemEqualizer,
+            onDismiss = { showEqualizerSheet = false }
         )
     }
 

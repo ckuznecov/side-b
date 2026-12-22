@@ -256,32 +256,6 @@ fun FolderFilterSheet(
     }
 }
 
-@Suppress("UNUSED_PARAMETER")
-@Composable
-fun FolderFilterSheet(
-    folders: List<AudioFolder>,
-    whitelistConfigured: Boolean,
-    allowedFolders: Set<String>,
-    showShortTracks: Boolean,
-    amoledMode: Boolean = false,
-    dynamicColorsEnabled: Boolean = true,
-    onToggleShortTracks: (Boolean) -> Unit,
-    onToggleAmoledMode: (Boolean) -> Unit = {},
-    onToggleDynamicColors: (Boolean) -> Unit = {},
-    onApply: (Set<String>) -> Unit,
-    onResetToAll: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    FolderFilterSheet(
-        folders = folders,
-        whitelistConfigured = whitelistConfigured,
-        allowedFolders = allowedFolders,
-        onApply = onApply,
-        onResetToAll = onResetToAll,
-        onDismiss = onDismiss
-    )
-}
-
 @Composable
 private fun FolderSelectableRow(
     folder: AudioFolder,

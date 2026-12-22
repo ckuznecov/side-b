@@ -3,7 +3,6 @@ package app.sideb.player.ui.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,16 +33,20 @@ import app.sideb.player.ui.theme.SideBColors
 fun LibraryTopBar(
     uiState: LibraryUiState,
     onBackClick: () -> Unit,
-    onOpenFolderFilter: () -> Unit,
     onRescan: () -> Unit
 ) {
-    val isFolderOpened = uiState.selectedTab == LibraryTab.FOLDERS && uiState.openedFolderPath != null
+    val isFolderOpened = uiState.selectedTab == LibraryTab.SETTINGS && uiState.openedFolderPath != null
+    val isSettingsFoldersOpened = uiState.selectedTab == LibraryTab.SETTINGS &&
+        uiState.isSettingsFoldersOpen &&
+        !isFolderOpened
     val isPlaylistOpened = uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null
-    val showBack = uiState.isSearchActive || isFolderOpened || isPlaylistOpened
+    val showBack = uiState.isSearchActive || isFolderOpened || isSettingsFoldersOpened || isPlaylistOpened
 
     val title = when {
         uiState.isSearchActive -> stringResource(R.string.search_title)
         isFolderOpened && uiState.openedFolderName != null -> uiState.openedFolderName
+        isSettingsFoldersOpened -> stringResource(R.string.tab_folders)
+        uiState.selectedTab == LibraryTab.SETTINGS -> stringResource(R.string.tab_settings)
         isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> stringResource(R.string.tab_favorites)
         isPlaylistOpened && uiState.isOpenedPlaylistRecent -> stringResource(R.string.recently_played_title)
         isPlaylistOpened && uiState.isOpenedPlaylistMostPlayed -> stringResource(R.string.most_played_title)
@@ -97,7 +100,7 @@ fun LibraryTopBar(
             }
         }
         isFolderOpened -> "$folderTracksLabel · ${uiState.openedFolderPath}"
-        uiState.selectedTab == LibraryTab.FOLDERS -> {
+        isSettingsFoldersOpened -> {
             val mode = if (uiState.whitelistConfigured) {
                 stringResource(R.string.status_whitelist)
             } else {
@@ -105,6 +108,7 @@ fun LibraryTopBar(
             }
             "$folderCountLabel · $mode"
         }
+        uiState.selectedTab == LibraryTab.SETTINGS -> stringResource(R.string.settings_subtitle)
         isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> {
             "${stringResource(R.string.tab_favorites)} · $openedPlaylistTracksLabel"
         }
@@ -183,70 +187,27 @@ fun LibraryTopBar(
         if (!uiState.isSearchActive) {
             Spacer(modifier = Modifier.width(8.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box {
-                    IconButton(
-                        onClick = onOpenFolderFilter,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(SideBColors.SurfaceCard)
-                            .border(
-                                1.dp,
-                                if (uiState.whitelistConfigured) {
-                                    SideBColors.Accent.copy(alpha = 0.5f)
-                                } else {
-                                    SideBColors.Outline
-                                },
-                                CircleShape
-                            )
-                    ) {
-                        Icon(
-                            imageVector = SideBIcons.Tune,
-                            contentDescription = null,
-                            tint = if (uiState.whitelistConfigured) {
-                                SideBColors.Accent
-                            } else {
-                                SideBColors.TextPrimary
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    if (uiState.whitelistConfigured) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(SideBColors.Accent)
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = onRescan,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(SideBColors.SurfaceCard)
-                        .border(1.dp, SideBColors.Outline, CircleShape)
-                ) {
-                    if (uiState.isScanning) {
-                        CircularProgressIndicator(
-                            color = SideBColors.Accent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = SideBIcons.Refresh,
-                            contentDescription = null,
-                            tint = SideBColors.TextPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+            IconButton(
+                onClick = onRescan,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(SideBColors.SurfaceCard)
+                    .border(1.dp, SideBColors.Outline, CircleShape)
+            ) {
+                if (uiState.isScanning) {
+                    CircularProgressIndicator(
+                        color = SideBColors.Accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = SideBIcons.Refresh,
+                        contentDescription = null,
+                        tint = SideBColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
