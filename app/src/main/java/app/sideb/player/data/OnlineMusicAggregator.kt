@@ -31,8 +31,8 @@ private data class SearchQueryContext(
 
 class OnlineMusicAggregator(context: Context) {
 
-    private val hitmosRepository = HitmosRepository()
     private val musifyRepository = MusifyRepository()
+    private val hitmosRepository = HitmosRepository()
     private val zvykiRepository = ZvykiRepository()
     private val trackDownloader = TrackDownloader(context.applicationContext)
 
@@ -45,19 +45,19 @@ class OnlineMusicAggregator(context: Context) {
             return@supervisorScope OnlineAggregatedSearchResult.Success(emptyList())
         }
 
-        val hitmosDeferred: Deferred<OnlineSearchResult> = async {
-            hitmosRepository.searchTracks(cleanQuery, hitmosBaseUrl)
-        }
         val musifyDeferred: Deferred<OnlineSearchResult> = async {
             musifyRepository.searchTracks(cleanQuery)
+        }
+        val hitmosDeferred: Deferred<OnlineSearchResult> = async {
+            hitmosRepository.searchTracks(cleanQuery, hitmosBaseUrl)
         }
         val zvykiDeferred: Deferred<OnlineSearchResult> = async {
             zvykiRepository.searchTracks(cleanQuery)
         }
 
         val pending = mutableListOf(
-            OnlineTrackSource.HITMOS to hitmosDeferred,
             OnlineTrackSource.MUSIFY to musifyDeferred,
+            OnlineTrackSource.HITMOS to hitmosDeferred,
             OnlineTrackSource.ZVYKI to zvykiDeferred
         )
         val completed = EnumMap<OnlineTrackSource, OnlineSearchResult>(OnlineTrackSource::class.java)
@@ -97,13 +97,26 @@ class OnlineMusicAggregator(context: Context) {
                 completed[source] = result
                 pending.removeAll { it.first == source }
 
-                // Как только первый источник вернул треки, даём остальным не дольше 1.5 сек,
-                // чтобы медленный или заблокированный источник не тормозил выдачу.
-                if (graceDeadlineNanos == null &&
-                    result is OnlineSearchResult.Success &&
-                    result.tracks.isNotEmpty()
-                ) {
-                    graceDeadlineNanos = System.nanoTime() + OTHER_SOURCES_GRACE_MS * 1_000_000L
+                val nowNanos = System.nanoTime()
+                val musifyDone = OnlineTrackSource.MUSIFY in completed
+                val musifyHasTracks = (completed[OnlineTrackSource.MUSIFY] as? OnlineSearchResult.Success)
+                    ?.tracks
+                    ?.isNotEmpty() == true
+                val anyHasTracks = completed.values.any {
+                    it is OnlineSearchResult.Success && it.tracks.isNotEmpty()
+                }
+
+                if (anyHasTracks) {
+                    // Приоритетному источнику (musify) даём расширенное окно, если резервный ответил раньше.
+                    // Когда приоритетный уже ответил (с треками или без), резервные ждём недолго.
+                    val windowMs = if (musifyHasTracks || musifyDone) {
+                        FALLBACK_SOURCES_GRACE_MS
+                    } else {
+                        PRIMARY_SOURCE_GRACE_MS
+                    }
+                    val candidateDeadline = nowNanos + windowMs * 1_000_000L
+                    graceDeadlineNanos = graceDeadlineNanos?.let { minOf(it, candidateDeadline) }
+                        ?: candidateDeadline
                 }
             }
 
@@ -111,13 +124,13 @@ class OnlineMusicAggregator(context: Context) {
                 if (deferred.isActive) deferred.cancel()
             }
 
-            val hitmosResult = completed[OnlineTrackSource.HITMOS]
             val musifyResult = completed[OnlineTrackSource.MUSIFY]
+            val hitmosResult = completed[OnlineTrackSource.HITMOS]
             val zvykiResult = completed[OnlineTrackSource.ZVYKI]
 
             val merged = mergeTracks(
-                (hitmosResult as? OnlineSearchResult.Success)?.tracks.orEmpty(),
                 (musifyResult as? OnlineSearchResult.Success)?.tracks.orEmpty(),
+                (hitmosResult as? OnlineSearchResult.Success)?.tracks.orEmpty(),
                 (zvykiResult as? OnlineSearchResult.Success)?.tracks.orEmpty()
             )
 
@@ -127,7 +140,7 @@ class OnlineMusicAggregator(context: Context) {
                 )
             }
 
-            val results = listOfNotNull(hitmosResult, musifyResult, zvykiResult)
+            val results = listOfNotNull(musifyResult, hitmosResult, zvykiResult)
             val anySucceeded = results.any { it is OnlineSearchResult.Success }
             if (anySucceeded) {
                 return@supervisorScope OnlineAggregatedSearchResult.Success(emptyList())
@@ -142,8 +155,8 @@ class OnlineMusicAggregator(context: Context) {
             }
             OnlineAggregatedSearchResult.Error(message)
         } catch (e: CancellationException) {
-            hitmosDeferred.cancel()
             musifyDeferred.cancel()
+            hitmosDeferred.cancel()
             zvykiDeferred.cancel()
             throw e
         }
@@ -208,8 +221,8 @@ class OnlineMusicAggregator(context: Context) {
         onProgress: (Float) -> Unit
     ): TrackDownloadResult {
         val referer = when (track.source) {
-            OnlineTrackSource.HITMOS -> PreferencesRepository.normalizeHitmosBaseUrl(hitmosBaseUrl)
             OnlineTrackSource.MUSIFY -> MusifyRepository.BASE_URL
+            OnlineTrackSource.HITMOS -> PreferencesRepository.normalizeHitmosBaseUrl(hitmosBaseUrl)
             OnlineTrackSource.ZVYKI -> ZvykiRepository.BASE_URL
         }
         return trackDownloader.downloadTrack(
@@ -290,14 +303,13 @@ class OnlineMusicAggregator(context: Context) {
     }
 
     private fun metadataQualityScore(track: OnlineTrack): Int {
-        var score = 0
-        if (!track.imageUrl.isNullOrBlank()) score += 30
-        if (track.durationSec > 0L) score += 15
-        score += when (track.source) {
-            OnlineTrackSource.HITMOS -> 6
-            OnlineTrackSource.MUSIFY -> 5
-            OnlineTrackSource.ZVYKI -> 3
+        var score = when (track.source) {
+            OnlineTrackSource.MUSIFY -> 40
+            OnlineTrackSource.HITMOS -> 20
+            OnlineTrackSource.ZVYKI -> 10
         }
+        if (!track.imageUrl.isNullOrBlank()) score += 10
+        if (track.durationSec > 0L) score += 6
         return score
     }
 
@@ -418,7 +430,14 @@ class OnlineMusicAggregator(context: Context) {
             }
         }
 
-        // 4. Небольшой приоритет карточкам с обложкой и длительностью
+        // 4. Приоритет основного источника (не перекрывает штраф за ремикс и неточное совпадение)
+        score += when (track.source) {
+            OnlineTrackSource.MUSIFY -> 14
+            OnlineTrackSource.HITMOS -> 4
+            OnlineTrackSource.ZVYKI -> 0
+        }
+
+        // 5. Небольшой приоритет карточкам с обложкой и длительностью
         if (!track.imageUrl.isNullOrBlank()) score += 6
         if (duration > 0L) score += 4
 
@@ -599,7 +618,14 @@ class OnlineMusicAggregator(context: Context) {
             score -= 10
         }
 
-        // 5. Небольшой бонус за наличие обложки
+        // 5. Приоритет основного источника при равной релевантности
+        score += when (candidate.source) {
+            OnlineTrackSource.MUSIFY -> 8
+            OnlineTrackSource.HITMOS -> 3
+            OnlineTrackSource.ZVYKI -> 0
+        }
+
+        // 6. Небольшой бонус за наличие обложки
         if (!candidate.imageUrl.isNullOrBlank()) {
             score += 5
         }
@@ -621,7 +647,8 @@ class OnlineMusicAggregator(context: Context) {
     }
 
     companion object {
-        private const val OTHER_SOURCES_GRACE_MS = 1_500L
+        private const val PRIMARY_SOURCE_GRACE_MS = 2_800L
+        private const val FALLBACK_SOURCES_GRACE_MS = 1_000L
         private const val MIN_ACCEPT_SCORE = 46
         private const val STRONG_MATCH_SCORE = 85
         private val MULTI_SPACE_REGEX = Regex("\\s+")
