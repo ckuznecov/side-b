@@ -39,8 +39,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.sideb.player.R
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.ui.components.SideBIcons
@@ -63,6 +65,7 @@ fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
+    onClosePlayer: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -188,7 +191,7 @@ fun MiniPlayerBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -238,7 +241,7 @@ fun MiniPlayerBar(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -262,7 +265,7 @@ fun MiniPlayerBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 IconButton(
                     onClick = {
@@ -270,19 +273,19 @@ fun MiniPlayerBar(
                         onSkipPrevious()
                     },
                     enabled = state.hasPrevious,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(width = 36.dp, height = 44.dp)
                 ) {
                     Icon(
                         imageVector = SideBIcons.SkipPrevious,
                         contentDescription = "Предыдущий трек",
                         tint = if (state.hasPrevious) SideBColors.TextPrimary else SideBColors.TextMuted,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(width = 42.dp, height = 44.dp)
                         .clip(CircleShape)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -292,7 +295,7 @@ fun MiniPlayerBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(SideBColors.Accent),
                         contentAlignment = Alignment.Center
@@ -301,7 +304,7 @@ fun MiniPlayerBar(
                             imageVector = if (state.isPlaying) SideBIcons.Pause else SideBIcons.PlayArrow,
                             contentDescription = if (state.isPlaying) "Пауза" else "Воспроизвести",
                             tint = SideBColors.OnAccent,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -312,13 +315,28 @@ fun MiniPlayerBar(
                         onSkipNext()
                     },
                     enabled = state.hasNext,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(width = 36.dp, height = 44.dp)
                 ) {
                     Icon(
                         imageVector = SideBIcons.SkipNext,
                         contentDescription = "Следующий трек",
                         tint = if (state.hasNext) SideBColors.TextPrimary else SideBColors.TextMuted,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onClosePlayer()
+                    },
+                    modifier = Modifier.size(width = 34.dp, height = 44.dp)
+                ) {
+                    Icon(
+                        imageVector = SideBIcons.Close,
+                        contentDescription = stringResource(R.string.action_close_player),
+                        tint = SideBColors.TextSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

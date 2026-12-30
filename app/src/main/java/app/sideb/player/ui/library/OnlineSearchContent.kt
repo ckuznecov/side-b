@@ -54,6 +54,7 @@ import app.sideb.player.R
 import app.sideb.player.data.HitmosRepository
 import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.formatDuration
+import app.sideb.player.data.normalizeTrackMatchKey
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
@@ -65,6 +66,8 @@ import java.util.Locale
 fun OnlineSearchContent(
     onlineState: OnlineSearchUiState,
     playbackState: PlaybackUiState,
+    favoriteOnlineTrackIds: Set<Long>,
+    favoriteMatchKeys: Set<String>,
     downloadedFileNamesLower: Set<String>,
     downloadedArtistTitleLower: Set<String>,
     imageLoader: ImageLoader,
@@ -72,6 +75,7 @@ fun OnlineSearchContent(
     onQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
+    onToggleFavorite: (OnlineTrack) -> Unit,
     onDownloadTrack: (OnlineTrack) -> Unit,
     onCancelDownload: (Long) -> Unit
 ) {
@@ -163,6 +167,11 @@ fun OnlineSearchContent(
                         val isCurrent = playbackState.isCurrentTrackOnline &&
                             playbackState.currentTrackKey == track.stableKey
                         val downloadState = onlineState.downloadStates[track.id] ?: OnlineDownloadState.Idle
+                        val matchKey = remember(track.id) {
+                            normalizeTrackMatchKey(track.artist, track.title)
+                        }
+                        val isFavorite = track.id in favoriteOnlineTrackIds ||
+                            (matchKey.isNotEmpty() && matchKey in favoriteMatchKeys)
                         val isAlreadyInLibrary = remember(
                             track.id,
                             downloadedFileNamesLower,
@@ -170,12 +179,13 @@ fun OnlineSearchContent(
                         ) {
                             val expectedFile = HitmosRepository.buildTrackFileName(track)
                                 .lowercase(Locale.ROOT)
-                            val artistTitleKey = "${track.artist.trim().lowercase(Locale.ROOT)}|${track.title.trim().lowercase(Locale.ROOT)}"
-                            expectedFile in downloadedFileNamesLower || artistTitleKey in downloadedArtistTitleLower
+                            expectedFile in downloadedFileNamesLower ||
+                                (matchKey.isNotEmpty() && matchKey in downloadedArtistTitleLower)
                         }
 
                         OnlineTrackRow(
                             track = track,
+                            isFavorite = isFavorite,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
                             downloadState = downloadState,
@@ -185,6 +195,10 @@ fun OnlineSearchContent(
                                 keyboardController?.hide()
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPlayTrackAt(index)
+                            },
+                            onToggleFavorite = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleFavorite(track)
                             },
                             onDownloadClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -310,12 +324,14 @@ private fun OnlineSearchInputRow(
 @Composable
 private fun OnlineTrackRow(
     track: OnlineTrack,
+    isFavorite: Boolean,
     isCurrent: Boolean,
     isPlaying: Boolean,
     downloadState: OnlineDownloadState,
     isAlreadyInLibrary: Boolean,
     imageLoader: ImageLoader,
     onPreviewClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onDownloadClick: () -> Unit,
     onCancelDownload: () -> Unit
 ) {
@@ -453,13 +469,29 @@ private fun OnlineTrackRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.size(44.dp)
+        ) {
+            Icon(
+                imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
+                contentDescription = if (isFavorite) {
+                    stringResource(R.string.action_remove_from_favorites)
+                } else {
+                    stringResource(R.string.tab_favorites)
+                },
+                tint = if (isFavorite) SideBColors.Accent else SideBColors.TextMuted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(2.dp))
 
         when (downloadState) {
             is OnlineDownloadState.Downloading -> {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(SideBColors.AccentDim)
                         .clickable(onClick = onCancelDownload),
@@ -471,13 +503,13 @@ private fun OnlineTrackRow(
                             color = SideBColors.Accent,
                             trackColor = SideBColors.Outline,
                             strokeWidth = 2.4.dp,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     } else {
                         CircularProgressIndicator(
                             color = SideBColors.Accent,
                             strokeWidth = 2.4.dp,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                     Icon(
@@ -492,7 +524,7 @@ private fun OnlineTrackRow(
             is OnlineDownloadState.Downloaded -> {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(SideBColors.AccentDim),
                     contentAlignment = Alignment.Center
@@ -501,7 +533,7 @@ private fun OnlineTrackRow(
                         imageVector = SideBIcons.Check,
                         contentDescription = stringResource(R.string.online_downloaded_badge),
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -510,7 +542,7 @@ private fun OnlineTrackRow(
                 IconButton(
                     onClick = onDownloadClick,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF332022))
                 ) {
@@ -518,7 +550,7 @@ private fun OnlineTrackRow(
                         imageVector = SideBIcons.Download,
                         contentDescription = stringResource(R.string.online_action_download),
                         tint = Color(0xFFFFA8A8),
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -527,7 +559,7 @@ private fun OnlineTrackRow(
                 IconButton(
                     onClick = onDownloadClick,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (isAlreadyInLibrary) SideBColors.SurfaceElevated else SideBColors.AccentDim
@@ -537,7 +569,7 @@ private fun OnlineTrackRow(
                         imageVector = if (isAlreadyInLibrary) SideBIcons.Check else SideBIcons.Download,
                         contentDescription = stringResource(R.string.online_action_download),
                         tint = if (isAlreadyInLibrary) SideBColors.TextSecondary else SideBColors.Accent,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

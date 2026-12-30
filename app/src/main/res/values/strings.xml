@@ -29,16 +29,19 @@
     <string name="online_query_too_short">Введите минимум 2 символа для поиска</string>
     <string name="online_status_searching">Идёт поиск…</string>
     <string name="online_idle_title">Поиск и загрузка MP3</string>
-    <string name="online_idle_subtitle">Ищите треки, слушайте превью по нажатию и сохраняйте понравившиеся в папку Music/Side B.</string>
+    <string name="online_idle_subtitle">Ищите треки, слушайте сразу, добавляйте в «Избранное» без скачивания или сохраняйте в папку Music/Side B.</string>
     <string name="online_empty_title">Ничего не найдено</string>
     <string name="online_error_title">Не удалось загрузить результаты</string>
     <string name="online_error_generic">Проверьте подключение к интернету и попробуйте снова.</string>
     <string name="online_downloading_label">Загрузка: %1$s</string>
     <string name="online_downloaded_badge">Скачано в Music/Side B</string>
     <string name="online_in_library_badge">Уже в медиатеке</string>
-    <string name="online_preview_source">Онлайн · предпрослушивание</string>
-    <string name="now_playing_preview_label">ПРЕДПРОСЛУШИВАНИЕ</string>
+    <string name="online_preview_source">В сети · потоковое воспроизведение</string>
+    <string name="online_track_badge">В сети</string>
+    <string name="now_playing_preview_label">В СЕТИ</string>
     <string name="snackbar_online_downloaded">Скачано в Music/Side B: %1$s</string>
+    <string name="snackbar_added_to_favorites">Добавлено в «Избранное»: %1$s</string>
+    <string name="snackbar_removed_from_favorites">Убрано из «Избранного»: %1$s</string>
 
     <string name="action_shuffle">Перемешать</string>
     <string name="action_rescan">Сканировать снова</string>
@@ -60,6 +63,8 @@
     <string name="action_add_to_queue_end">В конец очереди</string>
     <string name="action_add_to_playlist">Добавить в плейлист</string>
     <string name="action_remove_from_playlist">Убрать из плейлиста</string>
+    <string name="action_remove_from_favorites">Убрать из избранного</string>
+    <string name="action_close_player">Закрыть плеер</string>
     <string name="action_go_to_folder">Перейти в папку</string>
     <string name="action_share">Поделиться</string>
     <string name="action_hide_track">Скрыть трек</string>

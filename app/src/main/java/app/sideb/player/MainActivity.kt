@@ -78,6 +78,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.sideb.player.data.normalizeTrackMatchKey
 import app.sideb.player.player.PlayerViewModel
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.library.AddToPlaylistSheet
@@ -336,6 +337,24 @@ private fun SideBApp(
                     onOnlineSearchSubmit = { onlineSearchViewModel.search() },
                     onOnlineRefresh = onlineSearchViewModel::refreshCurrentSearch,
                     onPlayOnlineTracks = playerViewModel::playOnlineTracks,
+                    onToggleOnlineFavorite = { onlineTrack ->
+                        libraryViewModel.toggleOnlineFavorite(onlineTrack) { added ->
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(
+                                        if (added) {
+                                            R.string.snackbar_added_to_favorites
+                                        } else {
+                                            R.string.snackbar_removed_from_favorites
+                                        },
+                                        onlineTrack.title
+                                    ),
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    },
                     onDownloadOnlineTrack = onlineSearchViewModel::downloadTrack,
                     onCancelOnlineDownload = onlineSearchViewModel::cancelDownload,
                     onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
@@ -348,7 +367,7 @@ private fun SideBApp(
                     onOpenSystemEqualizer = { playerViewModel.openSystemEqualizer(context) },
                     onApplyFolders = libraryViewModel::saveAllowedFolders,
                     onResetFolders = libraryViewModel::resetFolderWhitelist,
-                    onToggleFavorite = libraryViewModel::toggleFavorite,
+                    onToggleFavoriteTrack = libraryViewModel::toggleFavoriteTrack,
                     onHideTrack = { track ->
                         libraryViewModel.hideTrack(track.stableKey)
                         scope.launch {
@@ -388,6 +407,11 @@ private fun SideBApp(
                     onTogglePlayPause = playerViewModel::togglePlayPause,
                     onSkipPrevious = playerViewModel::skipToPrevious,
                     onSkipNext = playerViewModel::skipToNext,
+                    onClosePlayer = {
+                        skipNextExitAnimation = false
+                        showNowPlaying = false
+                        playerViewModel.stopAndClearPlayback()
+                    },
                     onOpenNowPlaying = {
                         skipNextExitAnimation = false
                         showNowPlaying = true
@@ -411,21 +435,52 @@ private fun SideBApp(
                 ) {
                     val currentTrackKey = playbackState.currentTrackKey
                     val currentOnlineId = playbackState.currentOnlineTrackId
-                    val currentOnlineTrack = currentOnlineId?.let(onlineSearchViewModel::findKnownTrack)
+                    val currentOnlineTrack = currentOnlineId?.let { id ->
+                        onlineSearchViewModel.findKnownTrack(id)
+                            ?: uiState.favoriteOnlineTracks.firstOrNull { it.id == id }
+                            ?: playbackState.currentOnlineTrack
+                    }
                     val currentOnlineDownloadState = currentOnlineId?.let { onlineState.downloadStates[it] }
+                    val isCurrentFavorite = if (playbackState.isCurrentTrackOnline) {
+                        val matchKey = normalizeTrackMatchKey(
+                            playbackState.currentArtist,
+                            playbackState.currentTitle
+                        )
+                        (currentOnlineId != null && currentOnlineId in uiState.favoriteOnlineTrackIds) ||
+                            (matchKey.isNotEmpty() && matchKey in uiState.favoriteMatchKeys)
+                    } else {
+                        currentTrackKey != null && currentTrackKey in uiState.favoriteTrackKeys
+                    }
 
                     NowPlayingScreen(
                         playbackState = playbackState,
-                        isFavorite = !playbackState.isCurrentTrackOnline &&
-                            currentTrackKey != null &&
-                            currentTrackKey in uiState.favoriteTrackKeys,
+                        isFavorite = isCurrentFavorite,
                         onlineDownloadState = currentOnlineDownloadState,
                         onDownloadCurrentOnlineTrack = currentOnlineTrack?.let { track ->
                             { onlineSearchViewModel.downloadTrack(track) }
                         },
                         imageLoader = imageLoader,
                         onToggleFavorite = {
-                            if (!playbackState.isCurrentTrackOnline) {
+                            if (playbackState.isCurrentTrackOnline) {
+                                currentOnlineTrack?.let { onlineTrack ->
+                                    libraryViewModel.toggleOnlineFavorite(onlineTrack) { added ->
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(
+                                                message = context.getString(
+                                                    if (added) {
+                                                        R.string.snackbar_added_to_favorites
+                                                    } else {
+                                                        R.string.snackbar_removed_from_favorites
+                                                    },
+                                                    onlineTrack.title
+                                                ),
+                                                duration = SnackbarDuration.Short
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
                                 currentTrackKey?.let(libraryViewModel::toggleFavorite)
                             }
                         },

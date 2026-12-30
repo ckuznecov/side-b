@@ -93,13 +93,25 @@ fun TrackRow(
                 tint = SideBColors.TextMuted,
                 modifier = Modifier.size(22.dp)
             )
-            AsyncImage(
-                model = remember(track.stableKey) { TrackArtwork(track.contentUri, track.albumId) },
-                contentDescription = null,
-                imageLoader = imageLoader,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (track.isOnline) {
+                if (!track.artworkUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = track.artworkUrl,
+                        contentDescription = null,
+                        imageLoader = imageLoader,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else {
+                AsyncImage(
+                    model = remember(track.stableKey) { TrackArtwork(track.contentUri, track.albumId) },
+                    contentDescription = null,
+                    imageLoader = imageLoader,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (isCurrent) {
                 Box(
                     modifier = Modifier
@@ -141,22 +153,44 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Text(
-                    text = " · ${formatDuration(track.durationMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextMuted,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                if (track.durationMs > 0L) {
+                    Text(
+                        text = " · ${formatDuration(track.durationMs)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SideBColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
             if (showFolderSubtitle) {
-                Text(
-                    text = track.folderPath,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (track.isOnline) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.Globe,
+                            contentDescription = null,
+                            tint = SideBColors.Accent.copy(alpha = 0.85f),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.online_track_badge),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SideBColors.Accent.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Text(
+                        text = track.folderPath,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SideBColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
@@ -194,6 +228,8 @@ fun TrackActionsSheet(
     onAddToQueueEnd: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onDownloadOnlineTrack: (() -> Unit)? = null,
+    onRemoveFromFavorites: (() -> Unit)? = null,
     onNavigateToFolder: () -> Unit,
     onShare: () -> Unit,
     onHideTrack: () -> Unit,
@@ -254,58 +290,91 @@ fun TrackActionsSheet(
                     onAddToQueueEnd()
                 }
             )
-            TrackActionRow(
-                icon = SideBIcons.PlaylistAdd,
-                label = stringResource(R.string.action_add_to_playlist),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAddToPlaylist()
+
+            if (track.isOnline) {
+                if (onDownloadOnlineTrack != null) {
+                    TrackActionRow(
+                        icon = SideBIcons.Download,
+                        label = stringResource(R.string.online_action_download),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDownloadOnlineTrack()
+                        }
+                    )
                 }
-            )
-            if (onRemoveFromPlaylist != null) {
                 TrackActionRow(
-                    icon = SideBIcons.DeleteOutline,
-                    label = stringResource(R.string.action_remove_from_playlist),
+                    icon = SideBIcons.Info,
+                    label = stringResource(R.string.track_details_title),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShowDetails()
+                    }
+                )
+                if (onRemoveFromFavorites != null) {
+                    TrackActionRow(
+                        icon = SideBIcons.DeleteOutline,
+                        label = stringResource(R.string.action_remove_from_favorites),
+                        tint = Color(0xFFE57373),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRemoveFromFavorites()
+                        }
+                    )
+                }
+            } else {
+                TrackActionRow(
+                    icon = SideBIcons.PlaylistAdd,
+                    label = stringResource(R.string.action_add_to_playlist),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddToPlaylist()
+                    }
+                )
+                if (onRemoveFromPlaylist != null) {
+                    TrackActionRow(
+                        icon = SideBIcons.DeleteOutline,
+                        label = stringResource(R.string.action_remove_from_playlist),
+                        tint = Color(0xFFE57373),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRemoveFromPlaylist()
+                        }
+                    )
+                }
+                TrackActionRow(
+                    icon = SideBIcons.FolderOpen,
+                    label = stringResource(R.string.action_go_to_folder),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onNavigateToFolder()
+                    }
+                )
+                TrackActionRow(
+                    icon = SideBIcons.Share,
+                    label = stringResource(R.string.action_share),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShare()
+                    }
+                )
+                TrackActionRow(
+                    icon = SideBIcons.Info,
+                    label = stringResource(R.string.track_details_title),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShowDetails()
+                    }
+                )
+                TrackActionRow(
+                    icon = SideBIcons.VisibilityOff,
+                    label = stringResource(R.string.action_hide_track),
                     tint = Color(0xFFE57373),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onRemoveFromPlaylist()
+                        onHideTrack()
                     }
                 )
             }
-            TrackActionRow(
-                icon = SideBIcons.FolderOpen,
-                label = stringResource(R.string.action_go_to_folder),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onNavigateToFolder()
-                }
-            )
-            TrackActionRow(
-                icon = SideBIcons.Share,
-                label = stringResource(R.string.action_share),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onShare()
-                }
-            )
-            TrackActionRow(
-                icon = SideBIcons.Info,
-                label = stringResource(R.string.track_details_title),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onShowDetails()
-                }
-            )
-            TrackActionRow(
-                icon = SideBIcons.VisibilityOff,
-                label = stringResource(R.string.action_hide_track),
-                tint = Color(0xFFE57373),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onHideTrack()
-                }
-            )
         }
     }
 }

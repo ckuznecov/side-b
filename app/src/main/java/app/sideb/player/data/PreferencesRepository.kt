@@ -51,6 +51,7 @@ data class LibraryPreferences(
     val whitelistConfigured: Boolean = false,
     val allowedFolders: Set<String> = emptySet(),
     val favoriteTrackKeys: Set<String> = emptySet(),
+    val favoriteOnlineTracks: List<OnlineTrack> = emptyList(),
     val hiddenTrackKeys: Set<String> = emptySet(),
     val playlists: List<Playlist> = emptyList(),
     val showShortTracks: Boolean = false,
@@ -72,6 +73,7 @@ class PreferencesRepository(context: Context) {
         val WHITELIST_CONFIGURED = booleanPreferencesKey("whitelist_configured")
         val ALLOWED_FOLDERS = stringSetPreferencesKey("allowed_folders")
         val FAVORITE_TRACK_KEYS = stringSetPreferencesKey("favorite_track_keys")
+        val FAVORITE_ONLINE_TRACKS_JSON = stringPreferencesKey("favorite_online_tracks_json")
         val HIDDEN_TRACK_KEYS = stringSetPreferencesKey("hidden_track_keys")
         val CUSTOM_PLAYLISTS_JSON = stringPreferencesKey("custom_playlists_json")
         val SHOW_SHORT_TRACKS = booleanPreferencesKey("show_short_tracks")
@@ -102,6 +104,7 @@ class PreferencesRepository(context: Context) {
             whitelistConfigured = prefs[Keys.WHITELIST_CONFIGURED] ?: false,
             allowedFolders = prefs[Keys.ALLOWED_FOLDERS].orEmpty(),
             favoriteTrackKeys = prefs[Keys.FAVORITE_TRACK_KEYS].orEmpty(),
+            favoriteOnlineTracks = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON]),
             hiddenTrackKeys = prefs[Keys.HIDDEN_TRACK_KEYS].orEmpty(),
             playlists = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON]),
             showShortTracks = prefs[Keys.SHOW_SHORT_TRACKS] ?: false,
@@ -138,6 +141,10 @@ class PreferencesRepository(context: Context) {
 
     suspend fun readShowShortTracks(): Boolean {
         return preferencesFlow.first().showShortTracks
+    }
+
+    suspend fun readHitmosBaseUrl(): String {
+        return preferencesFlow.first().hitmosBaseUrl
     }
 
     suspend fun saveAllowedFolders(folders: Set<String>) {
@@ -181,14 +188,97 @@ class PreferencesRepository(context: Context) {
         }
     }
 
-    suspend fun toggleFavorite(stableKey: String) {
+    suspend fun toggleFavorite(stableKey: String): Boolean {
+        if (stableKey.isBlank()) return false
+        var added = false
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_TRACK_KEYS].orEmpty().toMutableSet()
+            if (current.add(stableKey)) {
+                added = true
+            } else {
+                current.remove(stableKey)
+                added = false
+            }
+            prefs[Keys.FAVORITE_TRACK_KEYS] = current
+        }
+        return added
+    }
+
+    suspend fun setLocalFavorite(stableKey: String, favorite: Boolean) {
         if (stableKey.isBlank()) return
         dataStore.edit { prefs ->
             val current = prefs[Keys.FAVORITE_TRACK_KEYS].orEmpty().toMutableSet()
-            if (!current.add(stableKey)) {
+            if (favorite) {
+                current.add(stableKey)
+            } else {
                 current.remove(stableKey)
             }
             prefs[Keys.FAVORITE_TRACK_KEYS] = current
+        }
+    }
+
+    suspend fun addFavoriteOnlineTrack(track: OnlineTrack) {
+        val targetMatch = normalizeTrackMatchKey(track.artist, track.title)
+        val stamped = track.copy(addedAtSec = System.currentTimeMillis() / 1000L)
+        dataStore.edit { prefs ->
+            val current = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON])
+            val filtered = current.filterNot { existing ->
+                existing.id == track.id ||
+                    (targetMatch.isNotEmpty() && normalizeTrackMatchKey(existing.artist, existing.title) == targetMatch)
+            }
+            val updated = (listOf(stamped) + filtered).take(MAX_FAVORITE_ONLINE_TRACKS)
+            prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON] = encodeOnlineTracks(updated)
+        }
+    }
+
+    suspend fun removeFavoriteOnlineTrack(onlineTrackId: Long, matchKey: String = "") {
+        dataStore.edit { prefs ->
+            val current = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON])
+            val updated = current.filterNot { existing ->
+                existing.id == onlineTrackId ||
+                    (matchKey.isNotEmpty() && normalizeTrackMatchKey(existing.artist, existing.title) == matchKey)
+            }
+            if (updated.size != current.size) {
+                prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON] = encodeOnlineTracks(updated)
+            }
+        }
+    }
+
+    suspend fun removeFavoriteOnlineTrackByMatch(artist: String, title: String) {
+        val matchKey = normalizeTrackMatchKey(artist, title)
+        if (matchKey.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON])
+            val updated = current.filterNot { existing ->
+                normalizeTrackMatchKey(existing.artist, existing.title) == matchKey
+            }
+            if (updated.size != current.size) {
+                prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON] = encodeOnlineTracks(updated)
+            }
+        }
+    }
+
+    suspend fun updateFavoriteOnlineTrackStream(oldTrackId: Long, freshTrack: OnlineTrack) {
+        dataStore.edit { prefs ->
+            val current = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON])
+            var changed = false
+            val updated = current.map { existing ->
+                if (existing.id == oldTrackId) {
+                    changed = true
+                    existing.copy(
+                        playUrl = freshTrack.playUrl,
+                        downloadUrl = freshTrack.downloadUrl,
+                        imageUrl = freshTrack.imageUrl ?: existing.imageUrl,
+                        durationSec = if (freshTrack.durationSec > 0L) freshTrack.durationSec else existing.durationSec,
+                        source = freshTrack.source
+                    )
+                } else {
+                    existing
+                }
+            }
+            if (changed) {
+                prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON] = encodeOnlineTracks(updated)
+            }
         }
     }
 
@@ -453,6 +543,67 @@ class PreferencesRepository(context: Context) {
         }
     }
 
+    private fun decodeOnlineTracks(raw: String?): List<OnlineTrack> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            val seenIds = HashSet<Long>(array.length())
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optLong("id", 0L)
+                    val title = obj.optString("title").trim()
+                    val playUrl = obj.optString("playUrl").trim()
+                    if (id <= 0L || title.isEmpty() || playUrl.isEmpty()) continue
+                    if (!seenIds.add(id)) continue
+
+                    val artist = obj.optString("artist").trim().ifEmpty { "Неизвестный исполнитель" }
+                    val downloadUrl = obj.optString("downloadUrl").trim().ifEmpty { playUrl }
+                    val rawImage = obj.optString("imageUrl").trim()
+                    val imageUrl = rawImage.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                    val durationSec = obj.optLong("durationSec", 0L).coerceAtLeast(0L)
+                    val source = OnlineTrackSource.fromName(obj.optString("source"))
+                    val addedAtSec = obj.optLong("addedAtSec", 0L).coerceAtLeast(0L)
+
+                    add(
+                        OnlineTrack(
+                            id = id,
+                            title = title,
+                            artist = artist,
+                            durationSec = durationSec,
+                            playUrl = playUrl,
+                            downloadUrl = downloadUrl,
+                            imageUrl = imageUrl,
+                            source = source,
+                            addedAtSec = addedAtSec
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeOnlineTracks(tracks: List<OnlineTrack>): String {
+        val array = JSONArray()
+        tracks.forEach { track ->
+            val obj = JSONObject().apply {
+                put("id", track.id)
+                put("title", track.title)
+                put("artist", track.artist)
+                put("durationSec", track.durationSec)
+                put("playUrl", track.playUrl)
+                put("downloadUrl", track.downloadUrl)
+                if (track.imageUrl != null) {
+                    put("imageUrl", track.imageUrl)
+                }
+                put("source", track.source.name)
+                put("addedAtSec", track.addedAtSec)
+            }
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
     private fun decodePlaylists(raw: String?): List<Playlist> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -567,6 +718,7 @@ class PreferencesRepository(context: Context) {
         const val DEFAULT_HITMOS_BASE_URL = "https://rus.hitmos.fm"
         private const val MAX_RECENT_TRACKS = 50
         private const val MAX_STAT_ENTRIES = 500
+        private const val MAX_FAVORITE_ONLINE_TRACKS = 1000
 
         fun normalizeHitmosBaseUrl(raw: String?): String {
             val trimmed = raw.orEmpty().trim()

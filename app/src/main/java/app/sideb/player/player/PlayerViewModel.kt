@@ -20,9 +20,13 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import app.sideb.player.R
 import app.sideb.player.data.AudioSettings
+import app.sideb.player.data.OnlineAggregatedSearchResult
+import app.sideb.player.data.OnlineMusicAggregator
 import app.sideb.player.data.OnlineTrack
+import app.sideb.player.data.OnlineTrackSource
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
+import app.sideb.player.data.normalizeTrackMatchKey
 import app.sideb.player.ui.theme.ArtworkColorExtractor
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 data class QueueItem(
     val uid: Long,
@@ -71,6 +76,7 @@ data class PlaybackUiState(
     val currentTrackId: Long? = null,
     val currentTrackKey: String? = null,
     val currentOnlineTrackId: Long? = null,
+    val currentOnlineTrack: OnlineTrack? = null,
     val isCurrentTrackOnline: Boolean = false,
     val currentTitle: String = "",
     val currentArtist: String = "",
@@ -123,6 +129,9 @@ private data class PendingOnlinePlayRequest(
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = PreferencesRepository(application)
+    private val onlineAggregator: OnlineMusicAggregator by lazy {
+        OnlineMusicAggregator(application)
+    }
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
@@ -136,6 +145,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var queueLoadJob: Job? = null
     private var accentExtractJob: Job? = null
     private var playRecordJob: Job? = null
+    private var onlineRefreshJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
     private var pendingOnlinePlayRequest: PendingOnlinePlayRequest? = null
 
@@ -153,6 +163,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lastAccentTrackUri: Uri? = null
     private var lastRecordedPlayUid = -1L
     private var pendingRecordUid = -1L
+    private val attemptedOnlineRefreshUids = HashSet<Long>()
 
     private val uidGenerator = AtomicLong(1L)
 
@@ -351,6 +362,67 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 startIndex = targetIndex,
                 startPositionMs = startPos,
                 autoPlay = false
+            )
+        }
+    }
+
+    fun stopAndClearPlayback() {
+        hasAttemptedRestore = true
+        pendingPlayRequest = null
+        pendingOnlinePlayRequest = null
+        queueLoadJob?.cancel()
+        progressTickerJob?.cancel()
+        accentExtractJob?.cancel()
+        playRecordJob?.cancel()
+        onlineRefreshJob?.cancel()
+        isBatchLoadingQueue = false
+        isQueueShuffled = false
+        originalUnshuffledItems = emptyList()
+        activeQueueSourceId = null
+        activeQueueTrackIds = emptyList()
+        consecutiveErrorCount = 0
+        lastAccentTrackUri = null
+        pendingRecordUid = -1L
+        attemptedOnlineRefreshUids.clear()
+
+        val controller = mediaController
+        if (controller != null) {
+            val stopCmd = SessionCommand(PlaybackService.CMD_STOP_AND_CLEAR, Bundle.EMPTY)
+            if (controller.isSessionCommandAvailable(stopCmd)) {
+                controller.sendCustomCommand(stopCmd, Bundle.EMPTY)
+            } else {
+                cancelSleepTimer()
+                controller.playWhenReady = false
+                controller.stop()
+                controller.clearMediaItems()
+            }
+        }
+
+        _uiState.update { prev ->
+            prev.copy(
+                currentTrackId = null,
+                currentTrackKey = null,
+                currentOnlineTrackId = null,
+                currentOnlineTrack = null,
+                isCurrentTrackOnline = false,
+                currentTitle = "",
+                currentArtist = "",
+                currentAlbum = "",
+                currentAlbumId = 0L,
+                currentTrackUri = null,
+                currentArtworkUri = null,
+                currentFolderPath = "",
+                currentSizeBytes = 0L,
+                isPlaying = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                hasPrevious = false,
+                hasNext = false,
+                shuffleEnabled = false,
+                currentIndex = -1,
+                queueSize = 0,
+                queue = emptyList(),
+                dynamicAccentColor = null
             )
         }
     }
@@ -557,6 +629,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         hasAttemptedRestore = true
         consecutiveErrorCount = 0
+        onlineRefreshJob?.cancel()
+        attemptedOnlineRefreshUids.clear()
         controller.shuffleModeEnabled = false
         isQueueShuffled = false
         originalUnshuffledItems = emptyList()
@@ -586,6 +660,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         hasAttemptedRestore = true
         consecutiveErrorCount = 0
+        onlineRefreshJob?.cancel()
+        attemptedOnlineRefreshUids.clear()
         controller.shuffleModeEnabled = false
         isQueueShuffled = false
         originalUnshuffledItems = emptyList()
@@ -614,6 +690,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         hasAttemptedRestore = true
         consecutiveErrorCount = 0
+        onlineRefreshJob?.cancel()
+        attemptedOnlineRefreshUids.clear()
         controller.shuffleModeEnabled = false
         isQueueShuffled = true
         activeQueueSourceId = "${queueSourceId}_shuffled"
@@ -801,6 +879,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = mediaController ?: return
         if (controller.hasNextMediaItem()) {
             consecutiveErrorCount = 0
+            onlineRefreshJob?.cancel()
             controller.seekToNext()
             if (controller.playbackState == Player.STATE_IDLE) {
                 controller.prepare()
@@ -814,6 +893,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun skipToPrevious() {
         val controller = mediaController ?: return
         consecutiveErrorCount = 0
+        onlineRefreshJob?.cancel()
         controller.seekToPrevious()
         if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
             controller.prepare()
@@ -964,6 +1044,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = mediaController ?: return
         if (index !in 0 until controller.mediaItemCount) return
         consecutiveErrorCount = 0
+        onlineRefreshJob?.cancel()
         if (index == controller.currentMediaItemIndex) {
             if (controller.playbackState == Player.STATE_IDLE) {
                 controller.prepare()
@@ -1119,21 +1200,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun handlePlaybackError(error: PlaybackException) {
         val controller = mediaController ?: return
+        val currentIndex = controller.currentMediaItemIndex
         val currentItem = controller.currentMediaItem
-        val isOnline = currentItem?.mediaMetadata?.extras?.getBoolean(EXTRA_IS_ONLINE, false) == true
+        val extras = currentItem?.mediaMetadata?.extras
+        val isOnline = extras?.getBoolean(EXTRA_IS_ONLINE, false) == true
         val currentTitle = currentItem?.mediaMetadata?.title
             ?.toString()
             ?.takeIf { it.isNotBlank() }
             ?: _uiState.value.currentTitle.ifBlank { "Трек" }
 
-        val reason = mapErrorReason(error, isOnline)
-        consecutiveErrorCount += 1
+        if (isOnline && currentItem != null && currentIndex in 0 until controller.mediaItemCount) {
+            val uid = extractItemUid(currentItem, currentIndex)
+            val isAudioHardwareError = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
 
-        if (isOnline) {
-            consecutiveErrorCount = 0
-            _errorEvents.tryEmit("Не удалось воспроизвести превью «$currentTitle»: $reason")
+            if (!isAudioHardwareError && attemptedOnlineRefreshUids.add(uid)) {
+                tryRefreshExpiredOnlineItem(
+                    controller = controller,
+                    failedItem = currentItem,
+                    failedIndex = currentIndex,
+                    failedUid = uid,
+                    fallbackReason = mapErrorReason(error, true)
+                )
+                return
+            }
+
+            val reason = mapErrorReason(error, true)
+            skipOrReportOnlineError(controller, currentTitle, reason)
             return
         }
+
+        val reason = mapErrorReason(error, false)
+        consecutiveErrorCount += 1
 
         val maxSkips = minOf(MAX_CONSECUTIVE_ERRORS, (controller.mediaItemCount - 1).coerceAtLeast(0))
         val hasDistinctNext = controller.mediaItemCount > 1 && hasDistinctNextTrack(controller)
@@ -1149,6 +1247,190 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 "Воспроизведение остановлено: слишком много повреждённых файлов подряд"
             } else {
                 "Не удалось воспроизвести «$currentTitle»: $reason"
+            }
+            consecutiveErrorCount = 0
+            _errorEvents.tryEmit(message)
+        }
+    }
+
+    private fun tryRefreshExpiredOnlineItem(
+        controller: MediaController,
+        failedItem: MediaItem,
+        failedIndex: Int,
+        failedUid: Long,
+        fallbackReason: String
+    ) {
+        val metadata = failedItem.mediaMetadata
+        val extras = metadata.extras
+        val title = metadata.title?.toString().orEmpty().trim()
+        val artist = metadata.artist?.toString().orEmpty().trim()
+        val oldTrackId = failedItem.mediaId.toLongOrNull()?.let { abs(it) } ?: 0L
+        val oldDurationMs = extras?.getLong(EXTRA_DURATION_MS, 0L) ?: 0L
+        val oldStableKey = extras?.getString(EXTRA_STABLE_KEY).orEmpty()
+        val oldAlbum = metadata.albumTitle?.toString().orEmpty().ifBlank { "Избранное" }
+
+        onlineRefreshJob?.cancel()
+        onlineRefreshJob = viewModelScope.launch {
+            val searchQuery = buildString {
+                if (artist.isNotEmpty() && !artist.equals("Неизвестный исполнитель", ignoreCase = true)) {
+                    append(artist)
+                    append(' ')
+                }
+                append(title)
+            }.trim()
+
+            val freshTrack = if (searchQuery.length >= 2) {
+                val baseUrl = runCatching { preferences.readHitmosBaseUrl() }
+                    .getOrDefault(PreferencesRepository.DEFAULT_HITMOS_BASE_URL)
+                when (val result = onlineAggregator.searchTracks(searchQuery, baseUrl)) {
+                    is OnlineAggregatedSearchResult.Success -> {
+                        pickBestRefreshedOnlineTrack(
+                            candidates = result.tracks,
+                            oldTrackId = oldTrackId,
+                            artist = artist,
+                            title = title,
+                            oldDurationMs = oldDurationMs
+                        )
+                    }
+                    is OnlineAggregatedSearchResult.Error -> null
+                }
+            } else {
+                null
+            }
+
+            if (mediaController !== controller) return@launch
+            if (controller.currentMediaItemIndex != failedIndex) return@launch
+            val liveItem = controller.currentMediaItem ?: return@launch
+            if (extractItemUid(liveItem, failedIndex) != failedUid) return@launch
+
+            if (freshTrack != null) {
+                if (oldTrackId > 0L) {
+                    preferences.updateFavoriteOnlineTrackStream(oldTrackId, freshTrack)
+                }
+
+                val updatedItem = buildRefreshedOnlineMediaItem(
+                    preservedUid = failedUid,
+                    preservedMediaId = failedItem.mediaId,
+                    preservedStableKey = oldStableKey.ifBlank { freshTrack.stableKey },
+                    preservedAlbum = oldAlbum,
+                    freshTrack = freshTrack
+                )
+
+                controller.replaceMediaItem(failedIndex, updatedItem)
+                if (originalUnshuffledItems.isNotEmpty()) {
+                    originalUnshuffledItems = originalUnshuffledItems.map { existing ->
+                        if (extractItemUid(existing, -1) == failedUid) updatedItem else existing
+                    }
+                }
+                controller.seekTo(failedIndex, 0L)
+                controller.prepare()
+                controller.play()
+                syncStateFromPlayer(controller, refreshQueue = true)
+            } else {
+                skipOrReportOnlineError(
+                    controller = controller,
+                    trackTitle = title.ifBlank { "Трек" },
+                    reason = fallbackReason
+                )
+            }
+        }
+    }
+
+    private fun pickBestRefreshedOnlineTrack(
+        candidates: List<OnlineTrack>,
+        oldTrackId: Long,
+        artist: String,
+        title: String,
+        oldDurationMs: Long
+    ): OnlineTrack? {
+        if (candidates.isEmpty()) return null
+        if (oldTrackId > 0L) {
+            candidates.firstOrNull { it.id == oldTrackId }?.let { return it }
+        }
+
+        val targetKey = normalizeTrackMatchKey(artist, title)
+        val exactMatches = if (targetKey.isNotEmpty()) {
+            candidates.filter { normalizeTrackMatchKey(it.artist, it.title) == targetKey }
+        } else {
+            emptyList()
+        }
+
+        val pool = exactMatches.ifEmpty {
+            val cleanTitle = normalizeTrackMatchKey("", title)
+            candidates.filter { normalizeTrackMatchKey("", it.title) == cleanTitle }
+        }.ifEmpty {
+            return candidates.firstOrNull()
+        }
+
+        if (oldDurationMs > 0L) {
+            return pool.minByOrNull { abs(it.durationMs - oldDurationMs) }
+        }
+        return pool.firstOrNull { !it.imageUrl.isNullOrBlank() } ?: pool.firstOrNull()
+    }
+
+    private fun buildRefreshedOnlineMediaItem(
+        preservedUid: Long,
+        preservedMediaId: String,
+        preservedStableKey: String,
+        preservedAlbum: String,
+        freshTrack: OnlineTrack
+    ): MediaItem {
+        val streamUri = Uri.parse(freshTrack.playUrl)
+        val artUri = freshTrack.imageUrl?.takeIf { it.isNotBlank() }?.let {
+            runCatching { Uri.parse(it) }.getOrNull()
+        }
+        val extras = Bundle().apply {
+            putLong(EXTRA_QUEUE_UID, preservedUid)
+            putString(EXTRA_STABLE_KEY, preservedStableKey)
+            putBoolean(EXTRA_IS_ONLINE, true)
+            putLong(EXTRA_ALBUM_ID, 0L)
+            putString(EXTRA_CONTENT_URI, freshTrack.playUrl)
+            putString(EXTRA_DOWNLOAD_URL, freshTrack.downloadUrl)
+            putString(EXTRA_ONLINE_SOURCE, freshTrack.source.name)
+            if (freshTrack.imageUrl != null) {
+                putString(EXTRA_ARTWORK_URL, freshTrack.imageUrl)
+            }
+            putLong(EXTRA_DURATION_MS, freshTrack.durationMs)
+            putString(EXTRA_FOLDER_PATH, "")
+            putLong(EXTRA_SIZE_BYTES, 0L)
+        }
+
+        val metadataBuilder = MediaMetadata.Builder()
+            .setTitle(freshTrack.title)
+            .setArtist(freshTrack.artist)
+            .setAlbumTitle(preservedAlbum)
+            .setExtras(extras)
+        if (artUri != null) {
+            metadataBuilder.setArtworkUri(artUri)
+        }
+
+        return MediaItem.Builder()
+            .setMediaId(preservedMediaId)
+            .setUri(streamUri)
+            .setMediaMetadata(metadataBuilder.build())
+            .build()
+    }
+
+    private fun skipOrReportOnlineError(
+        controller: MediaController,
+        trackTitle: String,
+        reason: String
+    ) {
+        consecutiveErrorCount += 1
+        val maxSkips = minOf(MAX_CONSECUTIVE_ERRORS, (controller.mediaItemCount - 1).coerceAtLeast(0))
+        val hasDistinctNext = controller.mediaItemCount > 1 && hasDistinctNextTrack(controller)
+        val canAutoSkip = consecutiveErrorCount <= maxSkips && hasDistinctNext
+
+        if (canAutoSkip) {
+            _errorEvents.tryEmit("Пропущен «$trackTitle»: $reason")
+            controller.seekToNext()
+            controller.prepare()
+            controller.play()
+        } else {
+            val message = if (consecutiveErrorCount > MAX_CONSECUTIVE_ERRORS) {
+                "Воспроизведение остановлено: проверьте подключение к интернету"
+            } else {
+                "Не удалось воспроизвести «$trackTitle»: $reason"
             }
             consecutiveErrorCount = 0
             _errorEvents.tryEmit(message)
@@ -1208,7 +1490,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val stableKey = extras?.getString(EXTRA_STABLE_KEY)
         val isOnline = extras?.getBoolean(EXTRA_IS_ONLINE, false) ?: false
         val onlineTrackId = if (isOnline && trackId != null) {
-            kotlin.math.abs(trackId)
+            abs(trackId)
         } else {
             null
         }
@@ -1216,6 +1498,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val trackUri = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val artworkUrlString = extras?.getString(EXTRA_ARTWORK_URL)
         val artworkUri = artworkUrlString?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val downloadUrlString = extras?.getString(EXTRA_DOWNLOAD_URL)
+        val onlineSource = OnlineTrackSource.fromName(extras?.getString(EXTRA_ONLINE_SOURCE))
         val albumId = extras?.getLong(EXTRA_ALBUM_ID, 0L) ?: 0L
         val fallbackDuration = extras?.getLong(EXTRA_DURATION_MS, 0L) ?: 0L
         val folderPath = extras?.getString(EXTRA_FOLDER_PATH).orEmpty()
@@ -1228,6 +1512,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             fallbackDuration
         }
 
+        val currentTitle = metadata?.title?.toString().orEmpty()
+        val currentArtist = metadata?.artist?.toString().orEmpty()
+
+        val currentOnlineTrack = if (isOnline && onlineTrackId != null && !uriString.isNullOrBlank()) {
+            OnlineTrack(
+                id = onlineTrackId,
+                title = currentTitle.ifBlank { "Без названия" },
+                artist = currentArtist.ifBlank { "Неизвестный исполнитель" },
+                durationSec = (durationMs / 1000L).coerceAtLeast(0L),
+                playUrl = uriString,
+                downloadUrl = downloadUrlString?.takeIf { it.isNotBlank() } ?: uriString,
+                imageUrl = artworkUrlString?.takeIf { it.isNotBlank() },
+                source = onlineSource
+            )
+        } else {
+            null
+        }
+
         val isPlaying = player.isPlaying
         val positionMs = player.currentPosition.coerceAtLeast(0L)
         val queue = if (refreshQueue) extractQueue(player) else _uiState.value.queue
@@ -1238,9 +1540,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 currentTrackId = trackId,
                 currentTrackKey = stableKey,
                 currentOnlineTrackId = onlineTrackId,
+                currentOnlineTrack = currentOnlineTrack,
                 isCurrentTrackOnline = isOnline,
-                currentTitle = metadata?.title?.toString().orEmpty(),
-                currentArtist = metadata?.artist?.toString().orEmpty(),
+                currentTitle = currentTitle,
+                currentArtist = currentArtist,
                 currentAlbum = metadata?.albumTitle?.toString().orEmpty(),
                 currentAlbumId = albumId,
                 currentTrackUri = trackUri,
@@ -1339,6 +1642,43 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun Track.toMediaItem(): MediaItem {
         val uid = uidGenerator.getAndIncrement()
+        if (isOnline) {
+            val playStr = contentUri.toString()
+            val artUri = artworkUrl?.takeIf { it.isNotBlank() }?.let {
+                runCatching { Uri.parse(it) }.getOrNull()
+            }
+            val extras = Bundle().apply {
+                putLong(EXTRA_QUEUE_UID, uid)
+                putString(EXTRA_STABLE_KEY, stableKey)
+                putBoolean(EXTRA_IS_ONLINE, true)
+                putLong(EXTRA_ALBUM_ID, 0L)
+                putString(EXTRA_CONTENT_URI, playStr)
+                putString(EXTRA_DOWNLOAD_URL, downloadUrl?.takeIf { it.isNotBlank() } ?: playStr)
+                putString(EXTRA_ONLINE_SOURCE, (onlineSource ?: OnlineTrackSource.HITMOS).name)
+                if (!artworkUrl.isNullOrBlank()) {
+                    putString(EXTRA_ARTWORK_URL, artworkUrl)
+                }
+                putLong(EXTRA_DURATION_MS, durationMs)
+                putString(EXTRA_FOLDER_PATH, "")
+                putLong(EXTRA_SIZE_BYTES, 0L)
+            }
+
+            val metadataBuilder = MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album.ifBlank { "Избранное" })
+                .setExtras(extras)
+            if (artUri != null) {
+                metadataBuilder.setArtworkUri(artUri)
+            }
+
+            return MediaItem.Builder()
+                .setMediaId(id.toString())
+                .setUri(contentUri)
+                .setMediaMetadata(metadataBuilder.build())
+                .build()
+        }
+
         val extras = Bundle().apply {
             putLong(EXTRA_QUEUE_UID, uid)
             putString(EXTRA_STABLE_KEY, stableKey)
@@ -1375,6 +1715,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean(EXTRA_IS_ONLINE, true)
             putLong(EXTRA_ALBUM_ID, 0L)
             putString(EXTRA_CONTENT_URI, playUrl)
+            putString(EXTRA_DOWNLOAD_URL, downloadUrl)
+            putString(EXTRA_ONLINE_SOURCE, source.name)
             if (imageUrl != null) {
                 putString(EXTRA_ARTWORK_URL, imageUrl)
             }
@@ -1405,6 +1747,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         progressTickerJob?.cancel()
         accentExtractJob?.cancel()
         playRecordJob?.cancel()
+        onlineRefreshJob?.cancel()
         mediaController?.removeListener(playerListener)
         mediaController = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
@@ -1419,6 +1762,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private const val EXTRA_ALBUM_ID = "sideb_album_id"
         private const val EXTRA_CONTENT_URI = "sideb_content_uri"
         private const val EXTRA_ARTWORK_URL = "sideb_artwork_url"
+        private const val EXTRA_DOWNLOAD_URL = "sideb_download_url"
+        private const val EXTRA_ONLINE_SOURCE = "sideb_online_source"
         private const val EXTRA_DURATION_MS = "sideb_duration_ms"
         private const val EXTRA_FOLDER_PATH = "sideb_folder_path"
         private const val EXTRA_SIZE_BYTES = "sideb_size_bytes"

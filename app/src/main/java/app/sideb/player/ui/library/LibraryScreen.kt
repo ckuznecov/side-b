@@ -96,6 +96,8 @@ import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.TrackSortOption
 import app.sideb.player.data.formatDuration
+import app.sideb.player.data.normalizeTrackMatchKey
+import app.sideb.player.data.toOnlineTrackOrNull
 import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.ui.components.SideBIcons
@@ -148,6 +150,7 @@ fun LibraryScreen(
     onOnlineSearchSubmit: () -> Unit,
     onOnlineRefresh: () -> Unit,
     onPlayOnlineTracks: (List<OnlineTrack>, Int, String) -> Unit,
+    onToggleOnlineFavorite: (OnlineTrack) -> Unit,
     onDownloadOnlineTrack: (OnlineTrack) -> Unit,
     onCancelOnlineDownload: (Long) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
@@ -160,7 +163,7 @@ fun LibraryScreen(
     onOpenSystemEqualizer: () -> Unit,
     onApplyFolders: (Set<String>) -> Unit,
     onResetFolders: () -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavoriteTrack: (Track) -> Unit,
     onHideTrack: (Track) -> Unit,
     onPlayTracks: (List<Track>, Int, String) -> Unit,
     onPlayShuffled: (List<Track>, String) -> Unit,
@@ -169,6 +172,7 @@ fun LibraryScreen(
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
+    onClosePlayer: () -> Unit,
     onOpenNowPlaying: () -> Unit
 ) {
     val context = LocalContext.current
@@ -206,7 +210,7 @@ fun LibraryScreen(
     }
     val downloadedArtistTitleLower = remember(uiState.visibleTracks) {
         uiState.visibleTracks
-            .map { "${it.artist.trim().lowercase(Locale.ROOT)}|${it.title.trim().lowercase(Locale.ROOT)}" }
+            .mapNotNull { normalizeTrackMatchKey(it.artist, it.title).takeIf { key -> key.isNotEmpty() } }
             .toSet()
     }
 
@@ -302,6 +306,7 @@ fun LibraryScreen(
                         onTogglePlayPause = onTogglePlayPause,
                         onSkipPrevious = onSkipPrevious,
                         onSkipNext = onSkipNext,
+                        onClosePlayer = onClosePlayer,
                         onOpenNowPlaying = onOpenNowPlaying
                     )
                 }
@@ -355,7 +360,7 @@ fun LibraryScreen(
                     onPlayTrackAt = { index ->
                         onPlayTracks(uiState.searchResults, index, searchSourceId)
                     },
-                    onToggleFavorite = onToggleFavorite,
+                    onToggleFavorite = onToggleFavoriteTrack,
                     onOpenTrackMenu = { actionMenuTrack = it }
                 )
             } else if (uiState.selectedTab == LibraryTab.ONLINE) {
@@ -363,6 +368,8 @@ fun LibraryScreen(
                 OnlineSearchContent(
                     onlineState = onlineState,
                     playbackState = playbackState,
+                    favoriteOnlineTrackIds = uiState.favoriteOnlineTrackIds,
+                    favoriteMatchKeys = uiState.favoriteMatchKeys,
                     downloadedFileNamesLower = downloadedFileNamesLower,
                     downloadedArtistTitleLower = downloadedArtistTitleLower,
                     imageLoader = imageLoader,
@@ -372,6 +379,7 @@ fun LibraryScreen(
                     onPlayTrackAt = { index ->
                         onPlayOnlineTracks(onlineState.results, index, onlineSourceId)
                     },
+                    onToggleFavorite = onToggleOnlineFavorite,
                     onDownloadTrack = onDownloadOnlineTrack,
                     onCancelDownload = onCancelOnlineDownload
                 )
@@ -456,7 +464,7 @@ fun LibraryScreen(
                             )
                         }
 
-                        uiState.totalTracksOnDevice == 0 && uiState.hasCompletedInitialScan -> {
+                        uiState.totalTracksOnDevice == 0 && uiState.hasCompletedInitialScan && uiState.selectedTab != LibraryTab.PLAYLISTS -> {
                             EmptyLibraryCard(
                                 title = stringResource(R.string.empty_device_title),
                                 subtitle = stringResource(R.string.empty_device_subtitle),
@@ -465,7 +473,7 @@ fun LibraryScreen(
                             )
                         }
 
-                        uiState.visibleTracks.isEmpty() && uiState.whitelistConfigured -> {
+                        uiState.visibleTracks.isEmpty() && uiState.whitelistConfigured && uiState.selectedTab != LibraryTab.PLAYLISTS -> {
                             val totalLabel = pluralStringResource(
                                 R.plurals.tracks_count,
                                 uiState.totalTracksOnDevice,
@@ -494,7 +502,7 @@ fun LibraryScreen(
                                 onPlayTrackAt = { index ->
                                     onPlayTracks(uiState.visibleTracks, index, tracksSourceId)
                                 },
-                                onToggleFavorite = onToggleFavorite,
+                                onToggleFavorite = onToggleFavoriteTrack,
                                 onOpenTrackMenu = { actionMenuTrack = it }
                             )
                         }
@@ -517,7 +525,7 @@ fun LibraryScreen(
                                     onPlayTrackAt = { index ->
                                         onPlayTracks(uiState.openedFolderTracks, index, folderSourceId)
                                     },
-                                    onToggleFavorite = onToggleFavorite,
+                                    onToggleFavorite = onToggleFavoriteTrack,
                                     onOpenTrackMenu = { actionMenuTrack = it }
                                 )
                             } else {
@@ -564,7 +572,7 @@ fun LibraryScreen(
                                             onPlayTrackAt = { index ->
                                                 onPlayTracks(uiState.favoriteTracks, index, favoritesSourceId)
                                             },
-                                            onToggleFavorite = onToggleFavorite,
+                                            onToggleFavorite = onToggleFavoriteTrack,
                                             onOpenTrackMenu = { actionMenuTrack = it }
                                         )
                                     }
@@ -594,7 +602,7 @@ fun LibraryScreen(
                                             onPlayTrackAt = { index ->
                                                 onPlayTracks(uiState.recentlyPlayedTracks, index, "recent")
                                             },
-                                            onToggleFavorite = onToggleFavorite,
+                                            onToggleFavorite = onToggleFavoriteTrack,
                                             onOpenTrackMenu = { actionMenuTrack = it }
                                         )
                                     }
@@ -624,7 +632,7 @@ fun LibraryScreen(
                                             onPlayTrackAt = { index ->
                                                 onPlayTracks(uiState.mostPlayedTracks, index, "most_played")
                                             },
-                                            onToggleFavorite = onToggleFavorite,
+                                            onToggleFavorite = onToggleFavoriteTrack,
                                             onOpenTrackMenu = { actionMenuTrack = it }
                                         )
                                     }
@@ -663,7 +671,7 @@ fun LibraryScreen(
                                                 onPlayTrackAt = { index ->
                                                     onPlayTracks(openedSummary.tracks, index, playlistSourceId)
                                                 },
-                                                onToggleFavorite = onToggleFavorite,
+                                                onToggleFavorite = onToggleFavoriteTrack,
                                                 onOpenTrackMenu = { actionMenuTrack = it },
                                                 onRemoveTrack = { track, index ->
                                                     onRemoveTrackFromPlaylist(
@@ -803,6 +811,20 @@ fun LibraryScreen(
                     }
                 }
             },
+            onDownloadOnlineTrack = selectedMenuTrack.toOnlineTrackOrNull()?.let { onlineTrack ->
+                {
+                    actionMenuTrack = null
+                    onDownloadOnlineTrack(onlineTrack)
+                }
+            },
+            onRemoveFromFavorites = if (selectedMenuTrack.isOnline) {
+                {
+                    actionMenuTrack = null
+                    onToggleFavoriteTrack(selectedMenuTrack)
+                }
+            } else {
+                null
+            },
             onNavigateToFolder = {
                 actionMenuTrack = null
                 onNavigateToFolder(selectedMenuTrack.folderPath)
@@ -935,7 +957,11 @@ fun LibraryScreen(
                 artist = selectedDetailsTrack.artist,
                 album = selectedDetailsTrack.album,
                 durationMs = selectedDetailsTrack.durationMs,
-                folderPath = selectedDetailsTrack.folderPath,
+                folderPath = if (selectedDetailsTrack.isOnline) {
+                    stringResource(R.string.online_preview_source)
+                } else {
+                    selectedDetailsTrack.folderPath
+                },
                 sizeBytes = selectedDetailsTrack.sizeBytes
             ),
             onDismiss = { detailsTrack = null }
@@ -1285,7 +1311,7 @@ private fun HistoryStatsTracksContent(
     onShuffleAll: () -> Unit,
     onClearAction: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavoriteTrack: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1383,8 +1409,7 @@ private fun HistoryStatsTracksContent(
             key = { _, track -> track.stableKey }
         ) { index, track ->
             val isFavorite = track.stableKey in favoriteTrackKeys
-            val isCurrent = !playbackState.isCurrentTrackOnline &&
-                playbackState.currentTrackKey == track.stableKey
+            val isCurrent = playbackState.currentTrackKey == track.stableKey
             val playCount = trackPlayCounts?.get(track.stableKey)
 
             if (playCount == null) {
@@ -1401,7 +1426,7 @@ private fun HistoryStatsTracksContent(
                     },
                     onToggleFavorite = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleFavorite(track.stableKey)
+                        onToggleFavorite(track)
                     },
                     onOpenMenu = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1559,7 +1584,7 @@ private fun CustomPlaylistTracksContent(
     onShuffle: () -> Unit,
     onOpenAddTracks: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavoriteTrack: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit,
     onRemoveTrack: (Track, Int) -> Unit,
     onMoveTrack: (Int, Int) -> Unit
@@ -1735,8 +1760,7 @@ private fun CustomPlaylistTracksContent(
                 key = { _, track -> track.stableKey }
             ) { index, track ->
                 val isFavorite = track.stableKey in favoriteTrackKeys
-                val isCurrent = !playbackState.isCurrentTrackOnline &&
-                    playbackState.currentTrackKey == track.stableKey
+                val isCurrent = playbackState.currentTrackKey == track.stableKey
                 TrackRow(
                     track = track,
                     isFavorite = isFavorite,
@@ -1750,7 +1774,7 @@ private fun CustomPlaylistTracksContent(
                     },
                     onToggleFavorite = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleFavorite(track.stableKey)
+                        onToggleFavorite(track)
                     },
                     onOpenMenu = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2008,7 +2032,7 @@ private fun TracksListContent(
     onShuffleAll: () -> Unit,
     onOpenSort: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavoriteTrack: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -2113,8 +2137,7 @@ private fun TracksListContent(
                 key = { _, track -> track.id }
             ) { index, track ->
                 val isFavorite = track.stableKey in favoriteTrackKeys
-                val isCurrent = !playbackState.isCurrentTrackOnline &&
-                    playbackState.currentTrackKey == track.stableKey
+                val isCurrent = playbackState.currentTrackKey == track.stableKey
                 TrackRow(
                     track = track,
                     isFavorite = isFavorite,
@@ -2128,7 +2151,7 @@ private fun TracksListContent(
                     },
                     onToggleFavorite = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleFavorite(track.stableKey)
+                        onToggleFavorite(track)
                     },
                     onOpenMenu = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2423,7 +2446,7 @@ private fun SearchContent(
     imageLoader: ImageLoader,
     listState: LazyListState,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavoriteTrack: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -2484,8 +2507,7 @@ private fun SearchContent(
                     key = { _, track -> track.id }
                 ) { index, track ->
                     val isFavorite = track.stableKey in favoriteTrackKeys
-                    val isCurrent = !playbackState.isCurrentTrackOnline &&
-                        playbackState.currentTrackKey == track.stableKey
+                    val isCurrent = playbackState.currentTrackKey == track.stableKey
                     TrackRow(
                         track = track,
                         isFavorite = isFavorite,
@@ -2499,7 +2521,7 @@ private fun SearchContent(
                         },
                         onToggleFavorite = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleFavorite(track.stableKey)
+                            onToggleFavorite(track)
                         },
                         onOpenMenu = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

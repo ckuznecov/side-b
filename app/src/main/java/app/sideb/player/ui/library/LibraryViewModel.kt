@@ -10,11 +10,14 @@ import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.data.AudioFolder
+import app.sideb.player.data.HitmosRepository
 import app.sideb.player.data.MediaStoreScanner
+import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PlaylistSummary
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackSortOption
+import app.sideb.player.data.normalizeTrackMatchKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,6 +48,9 @@ data class LibraryUiState(
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
+    val favoriteOnlineTracks: List<OnlineTrack> = emptyList(),
+    val favoriteOnlineTrackIds: Set<Long> = emptySet(),
+    val favoriteMatchKeys: Set<String> = emptySet(),
     val recentlyPlayedTracks: List<Track> = emptyList(),
     val mostPlayedTracks: List<Track> = emptyList(),
     val trackPlayCounts: Map<String, Int> = emptyMap(),
@@ -103,6 +109,9 @@ private data class CachedLibraryData(
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
+    val favoriteOnlineTracks: List<OnlineTrack> = emptyList(),
+    val favoriteOnlineTrackIds: Set<Long> = emptySet(),
+    val favoriteMatchKeys: Set<String> = emptySet(),
     val recentlyPlayedTracks: List<Track> = emptyList(),
     val mostPlayedTracks: List<Track> = emptyList(),
     val trackPlayCounts: Map<String, Int> = emptyMap(),
@@ -166,7 +175,59 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
         val sortedVisibleTracks = sortTracks(filteredTracks, prefs.sortOption)
         val visibleFolders = buildSortedFolders(filteredTracks)
-        val favoriteTracks = sortedVisibleTracks.filter { it.stableKey in prefs.favoriteTrackKeys }
+
+        // Сопоставляем сохранённые онлайн-избранные с локальными файлами, чтобы при наличии
+        // скачанной копии играть её офлайн без дублей.
+        val localByFileName = HashMap<String, Track>(sortedVisibleTracks.size)
+        val localByMatchKey = HashMap<String, Track>(sortedVisibleTracks.size)
+        sortedVisibleTracks.forEach { track ->
+            val fileKey = track.displayName.trim().lowercase(Locale.ROOT)
+            if (fileKey.isNotEmpty()) {
+                localByFileName.putIfAbsent(fileKey, track)
+            }
+            val matchKey = normalizeTrackMatchKey(track.artist, track.title)
+            if (matchKey.isNotEmpty()) {
+                localByMatchKey.putIfAbsent(matchKey, track)
+            }
+        }
+
+        val effectiveFavoriteKeys = prefs.favoriteTrackKeys.toMutableSet()
+        val combinedFavorites = ArrayList<Track>()
+        val addedStableKeys = HashSet<String>()
+
+        sortedVisibleTracks.forEach { track ->
+            if (track.stableKey in prefs.favoriteTrackKeys && addedStableKeys.add(track.stableKey)) {
+                combinedFavorites.add(track)
+            }
+        }
+
+        prefs.favoriteOnlineTracks.forEach { onlineTrack ->
+            val expectedFile = HitmosRepository.buildTrackFileName(onlineTrack).lowercase(Locale.ROOT)
+            val matchKey = normalizeTrackMatchKey(onlineTrack.artist, onlineTrack.title)
+            val localMatch = localByFileName[expectedFile]
+                ?: matchKey.takeIf { it.isNotEmpty() }?.let { localByMatchKey[it] }
+
+            if (localMatch != null) {
+                effectiveFavoriteKeys.add(localMatch.stableKey)
+                if (addedStableKeys.add(localMatch.stableKey)) {
+                    combinedFavorites.add(localMatch)
+                }
+            } else {
+                val asTrack = onlineTrack.toFavoriteTrack()
+                effectiveFavoriteKeys.add(asTrack.stableKey)
+                if (addedStableKeys.add(asTrack.stableKey)) {
+                    combinedFavorites.add(asTrack)
+                }
+            }
+        }
+
+        val favoriteTracks = sortTracks(combinedFavorites, prefs.sortOption)
+        val favoriteOnlineTrackIds = prefs.favoriteOnlineTracks.mapTo(HashSet()) { it.id }
+        val favoriteMatchKeys = HashSet<String>(favoriteTracks.size)
+        favoriteTracks.forEach { track ->
+            val key = normalizeTrackMatchKey(track.artist, track.title)
+            if (key.isNotEmpty()) favoriteMatchKeys.add(key)
+        }
 
         val tracksByKey = sortedVisibleTracks.associateBy { it.stableKey }
         val playlistSummaries = prefs.playlists.map { playlist ->
@@ -199,6 +260,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             totalTracksOnDevice = activeTracks.size,
             visibleTracks = sortedVisibleTracks,
             favoriteTracks = favoriteTracks,
+            favoriteOnlineTracks = prefs.favoriteOnlineTracks,
+            favoriteOnlineTrackIds = favoriteOnlineTrackIds,
+            favoriteMatchKeys = favoriteMatchKeys,
             recentlyPlayedTracks = recentlyPlayedTracks,
             mostPlayedTracks = mostPlayedTracks,
             trackPlayCounts = prefs.trackPlayCounts,
@@ -207,7 +271,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             allFolders = allFolders,
             whitelistConfigured = prefs.whitelistConfigured,
             allowedFolders = prefs.allowedFolders,
-            favoriteTrackKeys = prefs.favoriteTrackKeys,
+            favoriteTrackKeys = effectiveFavoriteKeys,
             hiddenTrackKeys = prefs.hiddenTrackKeys,
             showShortTracks = prefs.showShortTracks,
             amoledMode = prefs.amoledMode,
@@ -277,6 +341,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             totalTracksOnDevice = cached.totalTracksOnDevice,
             visibleTracks = cached.visibleTracks,
             favoriteTracks = cached.favoriteTracks,
+            favoriteOnlineTracks = cached.favoriteOnlineTracks,
+            favoriteOnlineTrackIds = cached.favoriteOnlineTrackIds,
+            favoriteMatchKeys = cached.favoriteMatchKeys,
             recentlyPlayedTracks = cached.recentlyPlayedTracks,
             mostPlayedTracks = cached.mostPlayedTracks,
             trackPlayCounts = cached.trackPlayCounts,
@@ -618,8 +685,68 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleFavorite(stableKey: String) {
+        val currentState = uiState.value
+        val matchedTrack = currentState.favoriteTracks.firstOrNull { it.stableKey == stableKey }
+            ?: currentState.visibleTracks.firstOrNull { it.stableKey == stableKey }
+        if (matchedTrack != null) {
+            toggleFavoriteTrack(matchedTrack)
+        } else {
+            viewModelScope.launch {
+                preferences.toggleFavorite(stableKey)
+            }
+        }
+    }
+
+    fun toggleFavoriteTrack(track: Track) {
+        val currentState = uiState.value
         viewModelScope.launch {
-            preferences.toggleFavorite(stableKey)
+            if (track.isOnline) {
+                val onlineId = track.onlineTrackId ?: return@launch
+                val matchKey = normalizeTrackMatchKey(track.artist, track.title)
+                preferences.removeFavoriteOnlineTrack(onlineId, matchKey)
+            } else {
+                val isCurrentlyFav = track.stableKey in currentState.favoriteTrackKeys
+                if (isCurrentlyFav) {
+                    preferences.setLocalFavorite(track.stableKey, false)
+                    preferences.removeFavoriteOnlineTrackByMatch(track.artist, track.title)
+                } else {
+                    preferences.setLocalFavorite(track.stableKey, true)
+                }
+            }
+        }
+    }
+
+    fun toggleOnlineFavorite(
+        onlineTrack: OnlineTrack,
+        onResult: ((Boolean) -> Unit)? = null
+    ) {
+        val currentState = uiState.value
+        val expectedFile = HitmosRepository.buildTrackFileName(onlineTrack).lowercase(Locale.ROOT)
+        val matchKey = normalizeTrackMatchKey(onlineTrack.artist, onlineTrack.title)
+        val localMatch = currentState.visibleTracks.firstOrNull { local ->
+            local.displayName.trim().lowercase(Locale.ROOT) == expectedFile ||
+                (matchKey.isNotEmpty() && normalizeTrackMatchKey(local.artist, local.title) == matchKey)
+        }
+
+        val isCurrentlyFav = onlineTrack.id in currentState.favoriteOnlineTrackIds ||
+            (matchKey.isNotEmpty() && matchKey in currentState.favoriteMatchKeys) ||
+            (localMatch != null && localMatch.stableKey in currentState.favoriteTrackKeys)
+
+        viewModelScope.launch {
+            if (isCurrentlyFav) {
+                preferences.removeFavoriteOnlineTrack(onlineTrack.id, matchKey)
+                if (localMatch != null) {
+                    preferences.setLocalFavorite(localMatch.stableKey, false)
+                }
+                onResult?.invoke(false)
+            } else {
+                if (localMatch != null) {
+                    preferences.setLocalFavorite(localMatch.stableKey, true)
+                } else {
+                    preferences.addFavoriteOnlineTrack(onlineTrack)
+                }
+                onResult?.invoke(true)
+            }
         }
     }
 

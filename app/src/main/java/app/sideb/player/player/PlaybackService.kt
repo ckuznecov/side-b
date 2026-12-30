@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.concurrent.futures.CallbackToFutureAdapter
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -149,6 +150,7 @@ class PlaybackService : MediaSessionService() {
                     .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                     .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SMOOTH_TOGGLE_PLAY_PAUSE, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_STOP_AND_CLEAR, Bundle.EMPTY))
                     .build()
 
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -195,6 +197,10 @@ class PlaybackService : MediaSessionService() {
 
                 CMD_SMOOTH_TOGGLE_PLAY_PAUSE -> {
                     handleSmoothTogglePlayPause()
+                }
+
+                CMD_STOP_AND_CLEAR -> {
+                    handleStopAndClear()
                 }
             }
             return CallbackToFutureAdapter.getFuture { completer ->
@@ -464,6 +470,24 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun handleStopAndClear() {
+        val player = exoPlayer ?: return
+        cancelSleepTimer(restoreVolume = true)
+        volumeFadeJob?.cancel()
+        gaplessPauseJob?.cancel()
+        isInternalFadePause = false
+        isGaplessPauseInProgress = false
+        consecutiveBackgroundErrors = 0
+        PlaybackRuntimeBridge.clearVisualizerBars()
+        player.playWhenReady = false
+        player.stop()
+        player.clearMediaItems()
+        player.volume = 1f
+        runCatching {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+    }
+
     private fun triggerNonGaplessTrackGap(player: ExoPlayer) {
         gaplessPauseJob?.cancel()
         gaplessPauseJob = serviceScope?.launch {
@@ -705,6 +729,7 @@ class PlaybackService : MediaSessionService() {
         const val CMD_SET_SLEEP_TIMER = "app.sideb.player.CMD_SET_SLEEP_TIMER"
         const val CMD_CANCEL_SLEEP_TIMER = "app.sideb.player.CMD_CANCEL_SLEEP_TIMER"
         const val CMD_SMOOTH_TOGGLE_PLAY_PAUSE = "app.sideb.player.CMD_SMOOTH_TOGGLE_PLAY_PAUSE"
+        const val CMD_STOP_AND_CLEAR = "app.sideb.player.CMD_STOP_AND_CLEAR"
         const val ARG_DURATION_MS = "arg_duration_ms"
         const val ARG_END_OF_TRACK = "arg_end_of_track"
 

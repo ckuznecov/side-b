@@ -128,11 +128,21 @@ class OkHttpMediaDataSource(
     }
 
     private fun buildRequest(dataSpec: DataSpec): Request {
+        val urlStr = dataSpec.uri.toString()
+        val hostLower = dataSpec.uri.host.orEmpty().lowercase()
+        val referer = when {
+            hostLower.contains("zvyki.com") -> "https://zvyki.com/"
+            hostLower.contains("hitmos.") -> "https://rus.hitmos.fm/"
+            else -> null
+        }
         val builder = Request.Builder()
-            .url(dataSpec.uri.toString())
+            .url(urlStr)
             .header("User-Agent", userAgent)
             .header("Accept", "*/*")
             .header("Accept-Encoding", "identity")
+        if (referer != null) {
+            builder.header("Referer", referer)
+        }
 
         dataSpec.httpRequestHeaders.forEach { (key, value) ->
             builder.header(key, value)

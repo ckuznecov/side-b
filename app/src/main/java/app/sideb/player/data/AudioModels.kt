@@ -16,12 +16,25 @@ data class Track(
     val folderName: String,
     val contentUri: Uri,
     val albumId: Long,
-    val sizeBytes: Long
-)
+    val sizeBytes: Long,
+    val isOnline: Boolean = false,
+    val artworkUrl: String? = null,
+    val downloadUrl: String? = null,
+    val onlineSource: OnlineTrackSource? = null
+) {
+    val onlineTrackId: Long?
+        get() = if (isOnline) kotlin.math.abs(id) else null
+}
 
 enum class OnlineTrackSource(val idPrefix: Long) {
     HITMOS(1L),
-    ZVYKI(2L)
+    ZVYKI(2L);
+
+    companion object {
+        fun fromName(name: String?): OnlineTrackSource {
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: HITMOS
+        }
+    }
 }
 
 fun makeScopedOnlineTrackId(source: OnlineTrackSource, rawId: Long): Long {
@@ -37,13 +50,74 @@ data class OnlineTrack(
     val playUrl: String,
     val downloadUrl: String,
     val imageUrl: String?,
-    val source: OnlineTrackSource = OnlineTrackSource.HITMOS
+    val source: OnlineTrackSource = OnlineTrackSource.HITMOS,
+    val addedAtSec: Long = System.currentTimeMillis() / 1000L
 ) {
     val stableKey: String
         get() = "online:$id"
 
     val durationMs: Long
         get() = (durationSec.coerceAtLeast(0L)) * 1000L
+
+    fun toFavoriteTrack(): Track {
+        return Track(
+            id = -id,
+            stableKey = stableKey,
+            displayName = HitmosRepository.buildTrackFileName(this),
+            title = title,
+            artist = artist,
+            album = "Избранное",
+            durationMs = durationMs,
+            dateAddedSec = addedAtSec,
+            folderPath = "",
+            folderName = "",
+            contentUri = Uri.parse(playUrl),
+            albumId = 0L,
+            sizeBytes = 0L,
+            isOnline = true,
+            artworkUrl = imageUrl,
+            downloadUrl = downloadUrl,
+            onlineSource = source
+        )
+    }
+}
+
+fun Track.toOnlineTrackOrNull(): OnlineTrack? {
+    if (!isOnline) return null
+    val play = contentUri.toString().trim()
+    if (play.isEmpty()) return null
+    val resolvedId = kotlin.math.abs(id).coerceAtLeast(1L)
+    return OnlineTrack(
+        id = resolvedId,
+        title = title,
+        artist = artist,
+        durationSec = (durationMs / 1000L).coerceAtLeast(0L),
+        playUrl = play,
+        downloadUrl = downloadUrl?.takeIf { it.isNotBlank() } ?: play,
+        imageUrl = artworkUrl,
+        source = onlineSource ?: OnlineTrackSource.HITMOS,
+        addedAtSec = dateAddedSec
+    )
+}
+
+private val MATCH_NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{Nd}]+")
+private val MATCH_MULTI_SPACE_REGEX = Regex("\\s+")
+
+fun normalizeTrackMatchKey(artist: String, title: String): String {
+    val cleanArtist = artist
+        .lowercase(Locale.ROOT)
+        .replace('ё', 'е')
+        .replace(MATCH_NON_ALNUM_REGEX, " ")
+        .replace(MATCH_MULTI_SPACE_REGEX, " ")
+        .trim()
+    val cleanTitle = title
+        .lowercase(Locale.ROOT)
+        .replace('ё', 'е')
+        .replace(MATCH_NON_ALNUM_REGEX, " ")
+        .replace(MATCH_MULTI_SPACE_REGEX, " ")
+        .trim()
+    if (cleanArtist.isEmpty() && cleanTitle.isEmpty()) return ""
+    return "$cleanArtist|$cleanTitle"
 }
 
 data class AudioFolder(

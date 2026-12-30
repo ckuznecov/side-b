@@ -950,8 +950,11 @@ private fun NowPlayingControlsBlock(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            if (playbackState.isCurrentTrackOnline) {
-                if (onDownloadCurrentOnlineTrack != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (playbackState.isCurrentTrackOnline && onDownloadCurrentOnlineTrack != null) {
                     val state = onlineDownloadState ?: OnlineDownloadState.Idle
                     val isDownloaded = state is OnlineDownloadState.Downloaded
                     val isDownloading = state is OnlineDownloadState.Downloading
@@ -964,7 +967,7 @@ private fun NowPlayingControlsBlock(
                         },
                         enabled = !isDownloading,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(
                                 if (isDownloaded || isDownloading) SideBColors.AccentDim else SideBColors.SurfaceCard
@@ -987,13 +990,13 @@ private fun NowPlayingControlsBlock(
                                         color = SideBColors.Accent,
                                         trackColor = SideBColors.Outline,
                                         strokeWidth = 2.2.dp,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 } else {
                                     CircularProgressIndicator(
                                         color = SideBColors.Accent,
                                         strokeWidth = 2.2.dp,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -1002,7 +1005,7 @@ private fun NowPlayingControlsBlock(
                                     imageVector = SideBIcons.Check,
                                     contentDescription = stringResource(R.string.online_downloaded_badge),
                                     tint = SideBColors.Accent,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             else -> {
@@ -1010,20 +1013,20 @@ private fun NowPlayingControlsBlock(
                                     imageVector = SideBIcons.Download,
                                     contentDescription = stringResource(R.string.online_action_download),
                                     tint = SideBColors.Accent,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
                 }
-            } else {
+
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onToggleFavorite()
                     },
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(if (playbackState.isCurrentTrackOnline) 44.dp else 48.dp)
                         .clip(CircleShape)
                         .background(
                             if (isFavorite) SideBColors.AccentDim else SideBColors.SurfaceCard
