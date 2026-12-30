@@ -81,11 +81,23 @@
 
 ## 6. Паспорт проекта
 
-> Если этот раздел пуст — при первом анализе кодовой базы заполни его по фактическому коду и включи обновлённый `gemini.md` в первый релиз.
-
-- **Название и назначение:** [указать]
-- **Стек и сборка:** [язык, фреймворки, система сборки / хостинг]
-- **Ключевые модули и точки входа:** [основные файлы и за что они отвечают]
-- **Хранение данных и внешние API:** [БД, таблицы, хранилища, внешние сервисы]
-- **Секреты / переменные окружения (только имена ключей):** [если есть]
-- **Жёсткие ограничения:** [что нельзя ломать, менять или добавлять]
+- **Название и назначение:** Side B (`app.sideb.player`) — Android-аудиоплеер для личной офлайн-фонотеки с поддержкой плейлистов, фильтрации по папкам, 5-полосного эквалайзера, визуализатора спектра, таймера сна, а также отдельной вкладки онлайн-поиска, предпрослушивания и скачивания треков с `rus.hitmos.fm` (с настраиваемым зеркалом).
+- **Стек и сборка:** Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01, Material 3), AndroidX Media3 ExoPlayer / MediaSession 1.5.1, Coil 2.7.0, DataStore Preferences 1.1.1, OkHttp 4.12.0. Gradle 8.10.2, AGP 8.7.3, JDK 17, `compileSdk = 35`, `minSdk = 26`, `targetSdk = 35`. CI в GitHub Actions (`.github/workflows/build.yml` проверяет `testDebugUnitTest`, `lintDebug`, `assembleDebug`, `assembleRelease` с R8).
+- **Ключевые модули и точки входа:**
+  - `MainActivity.kt` — точка входа, разрешения, связывание `LibraryViewModel`, `PlayerViewModel`, `OnlineSearchViewModel`, `NowPlayingScreen` и `SnackbarHost`.
+  - `SideBApplication.kt` — инициализация `Coil ImageLoader` с `AudioArtworkFetcher` и `OkHttpClient` для локальных и сетевых обложек.
+  - `data/MediaStoreScanner.kt`, `data/AudioModels.kt`, `data/AudioArtworkFetcher.kt`, `data/PreferencesRepository.kt` — сканирование локальных аудиофайлов, модели треков/плейлистов/онлайн-треков, кэш обложек и хранение настроек в `DataStore`.
+  - `data/HitmosRepository.kt` — сетевой поиск по Next.js RSC-выдаче `rus.hitmos.fm` (обработка 403 гео-блокировки), скачивание MP3 в `Music/Side B` через `MediaStore` (API 29+) и файловую систему + `MediaScannerConnection` (API 26–28).
+  - `player/PlaybackService.kt`, `player/PlayerViewModel.kt`, `player/AudioEffectsManager.kt`, `player/AudioSpectrumProcessor.kt` — фоновое воспроизведение (локальное и HTTP-стриминг предпрослушивания), эквалайзер, таймер сна, FFT-визуализатор, очередь.
+  - `ui/library/*` (`LibraryScreen.kt`, `LibraryViewModel.kt`, `OnlineSearchViewModel.kt`, `OnlineSearchContent.kt`, `BottomNavBar.kt`, `LibraryTopBar.kt`, `SettingsContent.kt`, `MiniPlayerBar.kt`, `TrackRow.kt`, `FolderFilterSheet.kt`, `PlaylistSheets.kt`, `SortOptionsSheet.kt`) — навигация (4 вкладки: Треки, Плейлисты, В сети, Настройки), локальный поиск, онлайн-поиск/загрузка и настройки.
+  - `ui/nowplaying/*` (`NowPlayingScreen.kt`, `QueueSheet.kt`, `AudioControlSheets.kt`, `AudioVisualizerCard.kt`) — полноэкранный плеер, очередь, скорость, таймер сна, эквалайзер.
+- **Хранение данных и внешние API:**
+  - `DataStore Preferences` (`side_b_preferences`) — белый список папок, избранное, скрытые треки, пользовательские плейлисты (JSON), история/статистика, настройки звука/эквалайзера, тема (AMOLED / динамические цвета), снапшот воспроизведения, базовый URL зеркала Hitmo (`hitmos_base_url`).
+  - `MediaStore` — чтение локальных аудиофайлов и запись скачанных треков в `Music/Side B`.
+  - Внешний источник — `https://rus.hitmos.fm` (или пользовательское зеркало): `GET /search?q=...`, потоковое предпрослушивание `play` и скачивание `download`.
+- **Секреты / переменные окружения (только имена ключей):** нет.
+- **Жёсткие ограничения:**
+  - Не ломать совместимость с `minSdk = 26` / `targetSdk = 35` и релизную сборку с R8 (`isMinifyEnabled = true`).
+  - Не перезаписывать локальный `PlaybackSnapshot` и локальную статистику/историю при предпрослушивании онлайн-треков.
+  - Сохранять обратную совместимость ключей `DataStore` (`side_b_preferences`).
+  - Не включать `.github/workflows/*` в ZIP-релизы.

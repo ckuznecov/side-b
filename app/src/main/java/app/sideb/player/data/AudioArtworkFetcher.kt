@@ -15,9 +15,13 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.key.Keyer
 import coil.request.Options
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 
 class TrackArtworkKeyer : Keyer<TrackArtwork> {
     override fun key(data: TrackArtwork, options: Options): String {
@@ -59,6 +63,7 @@ object ArtworkDiskCache {
 
     private const val CACHE_DIR_NAME = "sideb_artwork_cache"
     private const val MAX_CACHE_FILES = 400
+    private const val MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024
 
     fun loadOrExtractBitmap(
         context: Context,
@@ -77,7 +82,10 @@ object ArtworkDiskCache {
             cacheFile.delete()
         }
 
-        val extracted = if (highRes) {
+        val scheme = trackUri.scheme?.lowercase(Locale.ROOT)
+        val extracted = if (scheme == "http" || scheme == "https") {
+            loadRemoteImage(trackUri, targetPx)
+        } else if (highRes) {
             loadViaMetadataRetriever(context, trackUri, targetPx)
                 ?: loadViaMediaStore(context, trackUri, targetPx)
         } else {
@@ -88,6 +96,65 @@ object ArtworkDiskCache {
         writeToDiskCache(cacheFile, extracted)
         trimCacheIfNeeded(cacheFile.parentFile)
         return extracted
+    }
+
+    private fun loadRemoteImage(uri: Uri, targetPx: Int): Bitmap? {
+        val pathLower = uri.path.orEmpty().lowercase(Locale.ROOT)
+        if (pathLower.endsWith(".mp3") ||
+            pathLower.endsWith(".m4a") ||
+            pathLower.endsWith(".aac") ||
+            pathLower.endsWith(".ogg") ||
+            pathLower.endsWith(".flac") ||
+            pathLower.endsWith(".wav")
+        ) {
+            return null
+        }
+
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(uri.toString()).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", HitmosRepository.USER_AGENT)
+            }
+            if (connection.responseCode !in 200..299) return null
+            val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
+            if (contentType.isNotEmpty() && !contentType.startsWith("image/")) {
+                return null
+            }
+
+            val bytes = connection.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_REMOTE_IMAGE_BYTES) return null
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
+            }
+
+            if (bytes.isEmpty()) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = calculateInSampleSize(
+                    bounds.outWidth,
+                    bounds.outHeight,
+                    targetPx,
+                    targetPx
+                )
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     private fun getCacheFile(context: Context, trackUri: Uri, highRes: Boolean): File {

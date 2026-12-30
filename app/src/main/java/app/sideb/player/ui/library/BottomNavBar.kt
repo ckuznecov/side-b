@@ -57,8 +57,7 @@ import app.sideb.player.ui.theme.SideBColors
 @Composable
 fun SideBBottomNavBar(
     selectedTab: LibraryTab,
-    onSelectTab: (LibraryTab) -> Unit,
-    onOpenSearch: () -> Unit
+    onSelectTab: (LibraryTab) -> Unit
 ) {
     val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
@@ -73,9 +72,9 @@ fun SideBBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             BottomNavItem(
                 label = stringResource(R.string.tab_tracks),
@@ -94,29 +93,20 @@ fun SideBBottomNavBar(
             )
 
             BottomNavItem(
+                label = stringResource(R.string.tab_online),
+                icon = SideBIcons.Globe,
+                selected = selectedTab == LibraryTab.ONLINE,
+                onClick = { onSelectTab(LibraryTab.ONLINE) },
+                modifier = Modifier.weight(1f)
+            )
+
+            BottomNavItem(
                 label = stringResource(R.string.tab_settings),
                 icon = SideBIcons.Settings,
                 selected = selectedTab == LibraryTab.SETTINGS,
                 onClick = { onSelectTab(LibraryTab.SETTINGS) },
                 modifier = Modifier.weight(1f)
             )
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.SurfaceElevated)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenSearch),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = SideBIcons.Search,
-                    contentDescription = stringResource(R.string.search_title),
-                    tint = SideBColors.TextPrimary,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
         }
     }
 }

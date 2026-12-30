@@ -19,6 +19,22 @@ data class Track(
     val sizeBytes: Long
 )
 
+data class OnlineTrack(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val durationSec: Long,
+    val playUrl: String,
+    val downloadUrl: String,
+    val imageUrl: String?
+) {
+    val stableKey: String
+        get() = "online:$id"
+
+    val durationMs: Long
+        get() = (durationSec.coerceAtLeast(0L)) * 1000L
+}
+
 data class AudioFolder(
     val path: String,
     val displayName: String,

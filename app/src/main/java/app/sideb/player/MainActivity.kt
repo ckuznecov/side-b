@@ -83,6 +83,7 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.library.AddToPlaylistSheet
 import app.sideb.player.ui.library.LibraryScreen
 import app.sideb.player.ui.library.LibraryViewModel
+import app.sideb.player.ui.library.OnlineSearchViewModel
 import app.sideb.player.ui.library.PlaylistNameDialog
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
@@ -110,12 +111,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SideBApp(
     libraryViewModel: LibraryViewModel = viewModel(),
-    playerViewModel: PlayerViewModel = viewModel()
+    playerViewModel: PlayerViewModel = viewModel(),
+    onlineSearchViewModel: OnlineSearchViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val onlineState by onlineSearchViewModel.uiState.collectAsStateWithLifecycle()
     val imageLoader = remember(context) { context.imageLoader }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -134,6 +137,9 @@ private fun SideBApp(
                 add(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 add(Manifest.permission.READ_EXTERNAL_STORAGE)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
             }
         }.toTypedArray()
     }
@@ -179,6 +185,22 @@ private fun SideBApp(
         }
     }
 
+    LaunchedEffect(onlineSearchViewModel) {
+        onlineSearchViewModel.messageEvents.collectLatest { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
+
+    LaunchedEffect(onlineSearchViewModel) {
+        onlineSearchViewModel.downloadCompletedEvents.collectLatest {
+            libraryViewModel.rescanLibrary(showPullIndicator = false)
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -209,6 +231,7 @@ private fun SideBApp(
             ) {
                 LibraryScreen(
                     uiState = uiState,
+                    onlineState = onlineState,
                     playbackState = playbackState,
                     imageLoader = imageLoader,
                     onRescan = { showPullIndicator ->
@@ -309,6 +332,33 @@ private fun SideBApp(
                     onToggleShortTracks = libraryViewModel::setShowShortTracks,
                     onToggleAmoledMode = libraryViewModel::setAmoledMode,
                     onToggleDynamicColors = libraryViewModel::setDynamicColorsEnabled,
+                    onSaveHitmosBaseUrl = { rawUrl ->
+                        libraryViewModel.setHitmosBaseUrl(rawUrl) { saved ->
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.snackbar_mirror_saved, saved),
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    },
+                    onResetHitmosBaseUrl = {
+                        libraryViewModel.resetHitmosBaseUrl()
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.snackbar_mirror_reset),
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    },
+                    onOnlineQueryChange = onlineSearchViewModel::onQueryChange,
+                    onOnlineSearchSubmit = { onlineSearchViewModel.search() },
+                    onOnlineRefresh = onlineSearchViewModel::refreshCurrentSearch,
+                    onPlayOnlineTracks = playerViewModel::playOnlineTracks,
+                    onDownloadOnlineTrack = onlineSearchViewModel::downloadTrack,
+                    onCancelOnlineDownload = onlineSearchViewModel::cancelDownload,
                     onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
                     onSetSmoothFadeEnabled = playerViewModel::setSmoothFadeEnabled,
                     onSetGaplessEnabled = playerViewModel::setGaplessEnabled,
@@ -381,15 +431,27 @@ private fun SideBApp(
                     }
                 ) {
                     val currentTrackKey = playbackState.currentTrackKey
+                    val currentOnlineId = playbackState.currentOnlineTrackId
+                    val currentOnlineTrack = currentOnlineId?.let(onlineSearchViewModel::findKnownTrack)
+                    val currentOnlineDownloadState = currentOnlineId?.let { onlineState.downloadStates[it] }
+
                     NowPlayingScreen(
                         playbackState = playbackState,
-                        isFavorite = currentTrackKey != null && currentTrackKey in uiState.favoriteTrackKeys,
+                        isFavorite = !playbackState.isCurrentTrackOnline &&
+                            currentTrackKey != null &&
+                            currentTrackKey in uiState.favoriteTrackKeys,
+                        onlineDownloadState = currentOnlineDownloadState,
+                        onDownloadCurrentOnlineTrack = currentOnlineTrack?.let { track ->
+                            { onlineSearchViewModel.downloadTrack(track) }
+                        },
                         imageLoader = imageLoader,
                         onToggleFavorite = {
-                            currentTrackKey?.let(libraryViewModel::toggleFavorite)
+                            if (!playbackState.isCurrentTrackOnline) {
+                                currentTrackKey?.let(libraryViewModel::toggleFavorite)
+                            }
                         },
                         onAddToPlaylist = {
-                            if (!currentTrackKey.isNullOrBlank()) {
+                            if (!playbackState.isCurrentTrackOnline && !currentTrackKey.isNullOrBlank()) {
                                 nowPlayingPlaylistTarget = currentTrackKey to playbackState.currentTitle
                             }
                         },

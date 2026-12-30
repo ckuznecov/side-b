@@ -32,6 +32,7 @@ import java.util.Locale
 enum class LibraryTab {
     TRACKS,
     PLAYLISTS,
+    ONLINE,
     SETTINGS
 }
 
@@ -57,6 +58,7 @@ data class LibraryUiState(
     val showShortTracks: Boolean = false,
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
+    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
     val isSettingsFoldersOpen: Boolean = false,
@@ -114,6 +116,7 @@ private data class CachedLibraryData(
     val showShortTracks: Boolean = false,
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
+    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
 )
 
@@ -209,6 +212,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             showShortTracks = prefs.showShortTracks,
             amoledMode = prefs.amoledMode,
             dynamicColorsEnabled = prefs.dynamicColorsEnabled,
+            hitmosBaseUrl = prefs.hitmosBaseUrl,
             sortOption = prefs.sortOption
         )
     }.flowOn(Dispatchers.Default)
@@ -286,6 +290,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             showShortTracks = cached.showShortTracks,
             amoledMode = cached.amoledMode,
             dynamicColorsEnabled = cached.dynamicColorsEnabled,
+            hitmosBaseUrl = cached.hitmosBaseUrl,
             sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
             isSettingsFoldersOpen = controls.isSettingsFoldersOpen || validOpenedFolder != null,
@@ -551,6 +556,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun setDynamicColorsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setDynamicColorsEnabled(enabled)
+        }
+    }
+
+    fun setHitmosBaseUrl(url: String, onSaved: ((String) -> Unit)? = null) {
+        viewModelScope.launch {
+            val saved = preferences.setHitmosBaseUrl(url)
+            onSaved?.invoke(saved)
+        }
+    }
+
+    fun resetHitmosBaseUrl() {
+        viewModelScope.launch {
+            preferences.resetHitmosBaseUrl()
         }
     }
 

@@ -211,17 +211,30 @@ fun MiniPlayerBar(
                         tint = SideBColors.TextMuted,
                         modifier = Modifier.size(20.dp)
                     )
-                    val uri = state.currentTrackUri
-                    if (uri != null) {
-                        AsyncImage(
-                            model = remember(uri, state.currentAlbumId) {
-                                TrackArtwork(uri, state.currentAlbumId)
-                            },
-                            contentDescription = null,
-                            imageLoader = imageLoader,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    if (state.isCurrentTrackOnline) {
+                        val remoteArt = state.currentArtworkUri
+                        if (remoteArt != null) {
+                            AsyncImage(
+                                model = remoteArt,
+                                contentDescription = null,
+                                imageLoader = imageLoader,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        val uri = state.currentTrackUri
+                        if (uri != null) {
+                            AsyncImage(
+                                model = remember(uri, state.currentAlbumId) {
+                                    TrackArtwork(uri, state.currentAlbumId)
+                                },
+                                contentDescription = null,
+                                imageLoader = imageLoader,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
 

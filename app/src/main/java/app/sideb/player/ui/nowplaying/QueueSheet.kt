@@ -429,7 +429,17 @@ private fun QueueItemRow(
                 tint = SideBColors.TextMuted,
                 modifier = Modifier.size(19.dp)
             )
-            if (item.trackUri != null) {
+            if (item.isOnline) {
+                if (item.artworkUri != null) {
+                    AsyncImage(
+                        model = item.artworkUri,
+                        contentDescription = null,
+                        imageLoader = imageLoader,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else if (item.trackUri != null) {
                 AsyncImage(
                     model = remember(item.trackUri, item.albumId) {
                         TrackArtwork(item.trackUri, item.albumId)

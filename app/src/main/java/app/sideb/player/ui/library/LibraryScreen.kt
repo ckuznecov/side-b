@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.sideb.player.R
 import app.sideb.player.data.AudioFolder
+import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PlaylistSummary
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
@@ -97,21 +98,23 @@ import app.sideb.player.data.TrackSortOption
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.PlaybackUiState
-import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
+import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
+    onlineState: OnlineSearchUiState,
     playbackState: PlaybackUiState,
     imageLoader: ImageLoader,
     onRescan: (Boolean) -> Unit,
@@ -141,6 +144,14 @@ fun LibraryScreen(
     onToggleShortTracks: (Boolean) -> Unit,
     onToggleAmoledMode: (Boolean) -> Unit,
     onToggleDynamicColors: (Boolean) -> Unit,
+    onSaveHitmosBaseUrl: (String) -> Unit,
+    onResetHitmosBaseUrl: () -> Unit,
+    onOnlineQueryChange: (String) -> Unit,
+    onOnlineSearchSubmit: () -> Unit,
+    onOnlineRefresh: () -> Unit,
+    onPlayOnlineTracks: (List<OnlineTrack>, Int, String) -> Unit,
+    onDownloadOnlineTrack: (OnlineTrack) -> Unit,
+    onCancelOnlineDownload: (Long) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetSmoothFadeEnabled: (Boolean) -> Unit,
     onSetGaplessEnabled: (Boolean) -> Unit,
@@ -169,6 +180,7 @@ fun LibraryScreen(
     var showFolderSheet by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
     var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
+    var showMirrorDialog by rememberSaveable { mutableStateOf(false) }
     var actionMenuTrack by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
@@ -187,7 +199,19 @@ fun LibraryScreen(
     val playlistsOverviewListState = rememberLazyListState()
     val openedPlaylistListState = rememberLazyListState()
     val openedFolderListState = rememberLazyListState()
+    val onlineListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
+
+    val downloadedFileNamesLower = remember(uiState.visibleTracks) {
+        uiState.visibleTracks
+            .mapNotNull { it.displayName.trim().lowercase(Locale.ROOT).takeIf { name -> name.isNotEmpty() } }
+            .toSet()
+    }
+    val downloadedArtistTitleLower = remember(uiState.visibleTracks) {
+        uiState.visibleTracks
+            .map { "${it.artist.trim().lowercase(Locale.ROOT)}|${it.title.trim().lowercase(Locale.ROOT)}" }
+            .toSet()
+    }
 
     LaunchedEffect(uiState.openedFolderPath) {
         if (uiState.openedFolderPath != null) {
@@ -233,6 +257,7 @@ fun LibraryScreen(
         topBar = {
             LibraryTopBar(
                 uiState = uiState,
+                onlineState = onlineState,
                 onBackClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     when {
@@ -245,9 +270,17 @@ fun LibraryScreen(
                         }
                     }
                 },
+                onOpenSearch = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSetSearchActive(true)
+                },
                 onRescan = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onRescan(false)
+                },
+                onRefreshOnline = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOnlineRefresh()
                 }
             )
         },
@@ -258,7 +291,8 @@ fun LibraryScreen(
                     .background(SideBColors.Background)
             ) {
                 val showMiniPlayer = playbackState.hasActiveTrack &&
-                    (!uiState.isSearchActive || !isImeVisible)
+                    (!uiState.isSearchActive || !isImeVisible) &&
+                    !(uiState.selectedTab == LibraryTab.ONLINE && isImeVisible)
 
                 AnimatedVisibility(
                     visible = showMiniPlayer,
@@ -290,10 +324,6 @@ fun LibraryScreen(
                         onSelectTab = { tab ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectTab(tab)
-                        },
-                        onOpenSearch = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSetSearchActive(true)
                         }
                     )
                 }
@@ -306,7 +336,7 @@ fun LibraryScreen(
                 .padding(innerPadding)
         ) {
             val scanError = uiState.scanErrorMessage
-            if (scanError != null && uiState.totalTracksOnDevice > 0) {
+            if (scanError != null && uiState.totalTracksOnDevice > 0 && uiState.selectedTab != LibraryTab.ONLINE) {
                 ScanErrorBanner(
                     message = scanError,
                     onRetry = {
@@ -330,6 +360,24 @@ fun LibraryScreen(
                     },
                     onToggleFavorite = onToggleFavorite,
                     onOpenTrackMenu = { actionMenuTrack = it }
+                )
+            } else if (uiState.selectedTab == LibraryTab.ONLINE) {
+                val onlineSourceId = "online:${onlineState.lastSearchedQuery.trim().lowercase(Locale.ROOT)}"
+                OnlineSearchContent(
+                    onlineState = onlineState,
+                    playbackState = playbackState,
+                    downloadedFileNamesLower = downloadedFileNamesLower,
+                    downloadedArtistTitleLower = downloadedArtistTitleLower,
+                    imageLoader = imageLoader,
+                    listState = onlineListState,
+                    onQueryChange = onOnlineQueryChange,
+                    onSubmitSearch = onOnlineSearchSubmit,
+                    onPlayTrackAt = { index ->
+                        onPlayOnlineTracks(onlineState.results, index, onlineSourceId)
+                    },
+                    onDownloadTrack = onDownloadOnlineTrack,
+                    onCancelDownload = onCancelOnlineDownload,
+                    onOpenMirrorSettings = { showMirrorDialog = true }
                 )
             } else {
                 val pullRefreshState = rememberPullToRefreshState()
@@ -381,6 +429,7 @@ fun LibraryScreen(
                                 equalizerHardwareInfo = playbackState.equalizerHardwareInfo,
                                 amoledMode = uiState.amoledMode,
                                 dynamicColorsEnabled = uiState.dynamicColorsEnabled,
+                                hitmosBaseUrl = uiState.hitmosBaseUrl,
                                 recentCount = uiState.recentlyPlayedTracks.size,
                                 mostPlayedCount = uiState.mostPlayedTracks.size,
                                 listState = settingsListState,
@@ -394,6 +443,7 @@ fun LibraryScreen(
                                 onSetGaplessEnabled = onSetGaplessEnabled,
                                 onToggleAmoledMode = onToggleAmoledMode,
                                 onToggleDynamicColors = onToggleDynamicColors,
+                                onOpenMirrorDialog = { showMirrorDialog = true },
                                 onClearRecentHistory = onClearRecentHistory,
                                 onClearPlayStats = onClearPlayStats
                             )
@@ -707,6 +757,21 @@ fun LibraryScreen(
             onReset = onResetEqualizer,
             onOpenSystemEqualizer = onOpenSystemEqualizer,
             onDismiss = { showEqualizerSheet = false }
+        )
+    }
+
+    if (showMirrorDialog) {
+        HitmosMirrorDialog(
+            currentUrl = uiState.hitmosBaseUrl,
+            onSave = { url ->
+                showMirrorDialog = false
+                onSaveHitmosBaseUrl(url)
+            },
+            onReset = {
+                showMirrorDialog = false
+                onResetHitmosBaseUrl()
+            },
+            onDismiss = { showMirrorDialog = false }
         )
     }
 
@@ -1339,7 +1404,8 @@ private fun HistoryStatsTracksContent(
             key = { _, track -> track.stableKey }
         ) { index, track ->
             val isFavorite = track.stableKey in favoriteTrackKeys
-            val isCurrent = playbackState.currentTrackKey == track.stableKey
+            val isCurrent = !playbackState.isCurrentTrackOnline &&
+                playbackState.currentTrackKey == track.stableKey
             val playCount = trackPlayCounts?.get(track.stableKey)
 
             if (playCount == null) {
@@ -1690,7 +1756,8 @@ private fun CustomPlaylistTracksContent(
                 key = { _, track -> track.stableKey }
             ) { index, track ->
                 val isFavorite = track.stableKey in favoriteTrackKeys
-                val isCurrent = playbackState.currentTrackKey == track.stableKey
+                val isCurrent = !playbackState.isCurrentTrackOnline &&
+                    playbackState.currentTrackKey == track.stableKey
                 TrackRow(
                     track = track,
                     isFavorite = isFavorite,
@@ -2067,7 +2134,8 @@ private fun TracksListContent(
                 key = { _, track -> track.id }
             ) { index, track ->
                 val isFavorite = track.stableKey in favoriteTrackKeys
-                val isCurrent = playbackState.currentTrackKey == track.stableKey
+                val isCurrent = !playbackState.isCurrentTrackOnline &&
+                    playbackState.currentTrackKey == track.stableKey
                 TrackRow(
                     track = track,
                     isFavorite = isFavorite,
@@ -2437,7 +2505,8 @@ private fun SearchContent(
                     key = { _, track -> track.id }
                 ) { index, track ->
                     val isFavorite = track.stableKey in favoriteTrackKeys
-                    val isCurrent = playbackState.currentTrackKey == track.stableKey
+                    val isCurrent = !playbackState.isCurrentTrackOnline &&
+                        playbackState.currentTrackKey == track.stableKey
                     TrackRow(
                         track = track,
                         isFavorite = isFavorite,

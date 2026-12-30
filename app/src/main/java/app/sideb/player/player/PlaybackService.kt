@@ -18,11 +18,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -31,6 +34,7 @@ import androidx.media3.session.SessionResult
 import app.sideb.player.MainActivity
 import app.sideb.player.data.ArtworkDiskCache
 import app.sideb.player.data.AudioSettings
+import app.sideb.player.data.HitmosRepository
 import app.sideb.player.data.PreferencesRepository
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -314,12 +318,21 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(HitmosRepository.USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
         val player = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -675,7 +688,7 @@ class PlaybackService : MediaSessionService() {
                             if (bitmap != null) {
                                 completer.set(bitmap)
                             } else {
-                                completer.setException(IOException("No embedded artwork for $uri"))
+                                completer.setException(IOException("No artwork for $uri"))
                             }
                         } catch (t: Throwable) {
                             completer.setException(t)

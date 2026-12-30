@@ -32,18 +32,23 @@ import app.sideb.player.ui.theme.SideBColors
 @Composable
 fun LibraryTopBar(
     uiState: LibraryUiState,
+    onlineState: OnlineSearchUiState,
     onBackClick: () -> Unit,
-    onRescan: () -> Unit
+    onOpenSearch: () -> Unit,
+    onRescan: () -> Unit,
+    onRefreshOnline: () -> Unit
 ) {
     val isFolderOpened = uiState.selectedTab == LibraryTab.SETTINGS && uiState.openedFolderPath != null
     val isSettingsFoldersOpened = uiState.selectedTab == LibraryTab.SETTINGS &&
         uiState.isSettingsFoldersOpen &&
         !isFolderOpened
     val isPlaylistOpened = uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null
+    val isOnlineTab = !uiState.isSearchActive && uiState.selectedTab == LibraryTab.ONLINE
     val showBack = uiState.isSearchActive || isFolderOpened || isSettingsFoldersOpened || isPlaylistOpened
 
     val title = when {
         uiState.isSearchActive -> stringResource(R.string.search_title)
+        isOnlineTab -> stringResource(R.string.online_title)
         isFolderOpened && uiState.openedFolderName != null -> uiState.openedFolderName
         isSettingsFoldersOpened -> stringResource(R.string.tab_folders)
         uiState.selectedTab == LibraryTab.SETTINGS -> stringResource(R.string.tab_settings)
@@ -89,8 +94,21 @@ fun LibraryTopBar(
         uiState.searchResults.size,
         uiState.searchResults.size
     )
+    val onlineResultsLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        onlineState.results.size,
+        onlineState.results.size
+    )
 
     val subtitle = when {
+        isOnlineTab -> {
+            val host = extractHostLabel(onlineState.baseUrl)
+            when (onlineState.status) {
+                OnlineSearchStatus.LOADING -> stringResource(R.string.online_status_searching, host)
+                OnlineSearchStatus.SUCCESS -> "$onlineResultsLabel · $host"
+                else -> host
+            }
+        }
         uiState.isScanning -> stringResource(R.string.status_updating)
         uiState.isSearchActive -> {
             if (uiState.searchQuery.isBlank()) {
@@ -133,6 +151,10 @@ fun LibraryTopBar(
             "$tracksLabel · $folderSummary"
         }
     }
+
+    val showLocalSearchButton = !uiState.isSearchActive &&
+        !isOnlineTab &&
+        (uiState.selectedTab != LibraryTab.SETTINGS || isSettingsFoldersOpened || isFolderOpened)
 
     Row(
         modifier = Modifier
@@ -185,29 +207,81 @@ fun LibraryTopBar(
         }
 
         if (!uiState.isSearchActive) {
-            Spacer(modifier = Modifier.width(8.dp))
-
-            IconButton(
-                onClick = onRescan,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(SideBColors.SurfaceCard)
-                    .border(1.dp, SideBColors.Outline, CircleShape)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (uiState.isScanning) {
-                    CircularProgressIndicator(
-                        color = SideBColors.Accent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
+                if (showLocalSearchButton) {
+                    IconButton(
+                        onClick = onOpenSearch,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(SideBColors.SurfaceCard)
+                            .border(1.dp, SideBColors.Outline, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.Search,
+                            contentDescription = stringResource(R.string.search_title),
+                            tint = SideBColors.TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                if (isOnlineTab) {
+                    val canRefreshOnline = onlineState.lastSearchedQuery.isNotBlank() ||
+                        onlineState.query.trim().length >= 2
+                    if (canRefreshOnline || onlineState.isLoading) {
+                        IconButton(
+                            onClick = onRefreshOnline,
+                            enabled = !onlineState.isLoading,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(SideBColors.SurfaceCard)
+                                .border(1.dp, SideBColors.Outline, CircleShape)
+                        ) {
+                            if (onlineState.isLoading) {
+                                CircularProgressIndicator(
+                                    color = SideBColors.Accent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = SideBIcons.Refresh,
+                                    contentDescription = stringResource(R.string.online_action_retry),
+                                    tint = SideBColors.TextPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
                 } else {
-                    Icon(
-                        imageVector = SideBIcons.Refresh,
-                        contentDescription = null,
-                        tint = SideBColors.TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    IconButton(
+                        onClick = onRescan,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(SideBColors.SurfaceCard)
+                            .border(1.dp, SideBColors.Outline, CircleShape)
+                    ) {
+                        if (uiState.isScanning) {
+                            CircularProgressIndicator(
+                                color = SideBColors.Accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = SideBIcons.Refresh,
+                                contentDescription = stringResource(R.string.action_rescan),
+                                tint = SideBColors.TextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -13,11 +13,35 @@
     <string name="tab_folders">Папки</string>
     <string name="tab_favorites">Избранное</string>
     <string name="tab_playlists">Плейлисты</string>
+    <string name="tab_online">В сети</string>
     <string name="search_title">Поиск</string>
     <string name="search_hint">Поиск по медиатеке…</string>
     <string name="search_subtitle_empty">Название, исполнитель, альбом или папка</string>
     <string name="search_empty_prompt">Начни вводить название трека или имя исполнителя</string>
     <string name="search_no_results">По запросу «%1$s» ничего не найдено</string>
+
+    <string name="online_title">Поиск в сети</string>
+    <string name="online_search_hint">Трек или исполнитель…</string>
+    <string name="online_action_find">Найти</string>
+    <string name="online_action_retry">Повторить</string>
+    <string name="online_action_browser">В браузер</string>
+    <string name="online_action_mirror">Зеркало</string>
+    <string name="online_action_download">Скачать MP3</string>
+    <string name="online_query_too_short">Введите минимум 2 символа для поиска</string>
+    <string name="online_status_searching">Ищем на %1$s…</string>
+    <string name="online_idle_title">Поиск и загрузка MP3</string>
+    <string name="online_idle_subtitle">Ищите треки на %1$s, включайте предпрослушивание по нажатию и сохраняйте понравившиеся в папку Music/Side B.</string>
+    <string name="online_empty_title">Ничего не найдено</string>
+    <string name="online_error_title">Не удалось загрузить результаты</string>
+    <string name="online_error_generic">Ошибка подключения к источнику</string>
+    <string name="online_error_geo_blocked_title">Доступ ограничен (403)</string>
+    <string name="online_error_geo_blocked_body">Сайт ограничил доступ для текущего IP-адреса. Отключите или смените VPN/прокси либо укажите другое зеркало в настройках.</string>
+    <string name="online_downloading_label">Загрузка: %1$s</string>
+    <string name="online_downloaded_badge">Скачано в Music/Side B</string>
+    <string name="online_in_library_badge">Уже в медиатеке</string>
+    <string name="online_preview_source">Онлайн · предпрослушивание</string>
+    <string name="now_playing_preview_label">ПРЕДПРОСЛУШИВАНИЕ</string>
+    <string name="snackbar_online_downloaded">Скачано в Music/Side B: %1$s</string>
 
     <string name="action_shuffle">Перемешать</string>
     <string name="action_rescan">Сканировать снова</string>
@@ -80,6 +104,8 @@
     <string name="snackbar_track_hidden">Скрыт трек «%1$s»</string>
     <string name="snackbar_play_next">Будет играть следующим: %1$s</string>
     <string name="snackbar_added_to_queue_end">Добавлено в конец очереди: %1$s</string>
+    <string name="snackbar_mirror_saved">Зеркало сохранено: %1$s</string>
+    <string name="snackbar_mirror_reset">Восстановлен адрес по умолчанию</string>
 
     <string name="sleep_timer_title">Таймер сна</string>
     <string name="sleep_timer_subtitle">Плавное затухание громкости перед остановкой</string>
@@ -145,10 +171,14 @@
     <string name="short_tracks_toggle">Показывать короткие треки (&lt; 30 с)</string>
 
     <string name="tab_settings">Настройки</string>
-    <string name="settings_subtitle">Медиатека, звук и оформление</string>
+    <string name="settings_subtitle">Медиатека, онлайн, звук и оформление</string>
     <string name="settings_section_library">Медиатека и папки</string>
+    <string name="settings_section_online">Онлайн-поиск</string>
     <string name="settings_section_audio">Звук и воспроизведение</string>
     <string name="settings_section_history">История и статистика</string>
+    <string name="settings_mirror_title">Зеркало Hitmo</string>
+    <string name="settings_mirror_dialog_title">Адрес зеркала Hitmo</string>
+    <string name="settings_mirror_dialog_body">Укажи рабочий домен сайта, если основной адрес недоступен.</string>
     <string name="settings_folders_title">Папки</string>
     <string name="settings_folders_empty">Папки с аудио не найдены</string>
     <string name="settings_whitelist_title">Белый список папок</string>

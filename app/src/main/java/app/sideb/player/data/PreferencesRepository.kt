@@ -60,7 +60,8 @@ data class LibraryPreferences(
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
     val recentTrackKeys: List<String> = emptyList(),
-    val trackPlayCounts: Map<String, Int> = emptyMap()
+    val trackPlayCounts: Map<String, Int> = emptyMap(),
+    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL
 )
 
 class PreferencesRepository(context: Context) {
@@ -91,6 +92,7 @@ class PreferencesRepository(context: Context) {
         val DYNAMIC_COLORS_ENABLED = booleanPreferencesKey("dynamic_colors_enabled")
         val RECENT_TRACK_KEYS_JSON = stringPreferencesKey("recent_track_keys_json")
         val TRACK_PLAY_COUNTS_JSON = stringPreferencesKey("track_play_counts_json")
+        val HITMOS_BASE_URL = stringPreferencesKey("hitmos_base_url")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
@@ -123,7 +125,8 @@ class PreferencesRepository(context: Context) {
             amoledMode = prefs[Keys.AMOLED_MODE] ?: false,
             dynamicColorsEnabled = prefs[Keys.DYNAMIC_COLORS_ENABLED] ?: true,
             recentTrackKeys = decodeRecentTrackKeys(prefs[Keys.RECENT_TRACK_KEYS_JSON]),
-            trackPlayCounts = decodeTrackPlayCounts(prefs[Keys.TRACK_PLAY_COUNTS_JSON])
+            trackPlayCounts = decodeTrackPlayCounts(prefs[Keys.TRACK_PLAY_COUNTS_JSON]),
+            hitmosBaseUrl = normalizeHitmosBaseUrl(prefs[Keys.HITMOS_BASE_URL])
         )
     }
 
@@ -144,10 +147,37 @@ class PreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun ensureFolderAllowedIfWhitelisted(folderPath: String) {
+        val clean = folderPath.trim().trim('/')
+        if (clean.isEmpty()) return
+        dataStore.edit { prefs ->
+            if (prefs[Keys.WHITELIST_CONFIGURED] == true) {
+                val current = prefs[Keys.ALLOWED_FOLDERS].orEmpty()
+                if (clean !in current) {
+                    prefs[Keys.ALLOWED_FOLDERS] = current + clean
+                }
+            }
+        }
+    }
+
     suspend fun resetFolderWhitelist() {
         dataStore.edit { prefs ->
             prefs[Keys.WHITELIST_CONFIGURED] = false
             prefs[Keys.ALLOWED_FOLDERS] = emptySet()
+        }
+    }
+
+    suspend fun setHitmosBaseUrl(rawUrl: String): String {
+        val normalized = normalizeHitmosBaseUrl(rawUrl)
+        dataStore.edit { prefs ->
+            prefs[Keys.HITMOS_BASE_URL] = normalized
+        }
+        return normalized
+    }
+
+    suspend fun resetHitmosBaseUrl() {
+        dataStore.edit { prefs ->
+            prefs[Keys.HITMOS_BASE_URL] = DEFAULT_HITMOS_BASE_URL
         }
     }
 
@@ -534,7 +564,29 @@ class PreferencesRepository(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_HITMOS_BASE_URL = "https://rus.hitmos.fm"
         private const val MAX_RECENT_TRACKS = 50
         private const val MAX_STAT_ENTRIES = 500
+
+        fun normalizeHitmosBaseUrl(raw: String?): String {
+            val trimmed = raw.orEmpty().trim()
+            if (trimmed.isEmpty()) return DEFAULT_HITMOS_BASE_URL
+            val withScheme = when {
+                trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+                trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.removePrefix("http://")
+                else -> "https://$trimmed"
+            }
+            val parsed = runCatching { java.net.URI(withScheme) }.getOrNull()
+            val host = parsed?.host?.trim().orEmpty()
+            if (host.isEmpty() || !host.contains('.')) {
+                return DEFAULT_HITMOS_BASE_URL
+            }
+            val portPart = if (parsed != null && parsed.port > 0 && parsed.port != 443) {
+                ":${parsed.port}"
+            } else {
+                ""
+            }
+            return "https://$host$portPart"
+        }
     }
 }

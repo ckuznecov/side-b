@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +97,7 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
+import app.sideb.player.ui.library.OnlineDownloadState
 import app.sideb.player.ui.theme.LocalSideBColors
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
@@ -108,6 +110,8 @@ import kotlin.math.roundToInt
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
     isFavorite: Boolean,
+    onlineDownloadState: OnlineDownloadState? = null,
+    onDownloadCurrentOnlineTrack: (() -> Unit)? = null,
     imageLoader: ImageLoader,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
@@ -167,10 +171,14 @@ fun NowPlayingScreen(
         var isScrubbing by remember { mutableStateOf(false) }
         var scrubFraction by remember { mutableFloatStateOf(0f) }
 
+        val activeArtworkUri = if (playbackState.isCurrentTrackOnline) {
+            playbackState.currentArtworkUri
+        } else {
+            playbackState.currentTrackUri
+        }
         var preferVisualizer by rememberSaveable { mutableStateOf(false) }
         var loadedArtworkUri by remember { mutableStateOf<Uri?>(null) }
-        val hasLoadedArtwork = playbackState.currentTrackUri != null &&
-            loadedArtworkUri == playbackState.currentTrackUri
+        val hasLoadedArtwork = activeArtworkUri != null && loadedArtworkUri == activeArtworkUri
         val showVisualizer = preferVisualizer || !hasLoadedArtwork
 
         val visualizerBars by PlaybackRuntimeBridge.visualizerBars.collectAsStateWithLifecycle()
@@ -383,6 +391,8 @@ fun NowPlayingScreen(
                                 NowPlayingControlsBlock(
                                     playbackState = playbackState,
                                     isFavorite = isFavorite,
+                                    onlineDownloadState = onlineDownloadState,
+                                    onDownloadCurrentOnlineTrack = onDownloadCurrentOnlineTrack,
                                     displayedFraction = displayedFraction,
                                     displayedPositionMs = displayedPositionMs,
                                     isScrubbing = isScrubbing,
@@ -443,6 +453,8 @@ fun NowPlayingScreen(
                         NowPlayingControlsBlock(
                             playbackState = playbackState,
                             isFavorite = isFavorite,
+                            onlineDownloadState = onlineDownloadState,
+                            onDownloadCurrentOnlineTrack = onDownloadCurrentOnlineTrack,
                             displayedFraction = displayedFraction,
                             displayedPositionMs = displayedPositionMs,
                             isScrubbing = isScrubbing,
@@ -511,7 +523,11 @@ fun NowPlayingScreen(
                     artist = playbackState.currentArtist,
                     album = playbackState.currentAlbum,
                     durationMs = playbackState.durationMs,
-                    folderPath = playbackState.currentFolderPath,
+                    folderPath = if (playbackState.isCurrentTrackOnline) {
+                        stringResource(R.string.online_preview_source)
+                    } else {
+                        playbackState.currentFolderPath
+                    },
                     sizeBytes = playbackState.currentSizeBytes
                 ),
                 onDismiss = { showTrackDetails = false }
@@ -604,9 +620,19 @@ private fun NowPlayingTopBar(
                 Spacer(modifier = Modifier.height(2.dp))
             } else {
                 Text(
-                    text = stringResource(R.string.now_playing_label),
+                    text = stringResource(
+                        if (playbackState.isCurrentTrackOnline) {
+                            R.string.now_playing_preview_label
+                        } else {
+                            R.string.now_playing_label
+                        }
+                    ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextSecondary,
+                    color = if (playbackState.isCurrentTrackOnline) {
+                        SideBColors.Accent
+                    } else {
+                        SideBColors.TextSecondary
+                    },
                     maxLines = 1
                 )
             }
@@ -650,7 +676,7 @@ private fun NowPlayingTopBar(
                 containerColor = SideBColors.SurfaceElevated,
                 shape = RoundedCornerShape(16.dp)
             ) {
-                if (!playbackState.currentTrackKey.isNullOrBlank()) {
+                if (!playbackState.isCurrentTrackOnline && !playbackState.currentTrackKey.isNullOrBlank()) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -690,7 +716,7 @@ private fun NowPlayingTopBar(
                     onClick = onShowDetails
                 )
 
-                if (playbackState.currentFolderPath.isNotBlank()) {
+                if (!playbackState.isCurrentTrackOnline && playbackState.currentFolderPath.isNotBlank()) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -711,7 +737,7 @@ private fun NowPlayingTopBar(
                     )
                 }
 
-                if (playbackState.currentTrackUri != null) {
+                if (!playbackState.isCurrentTrackOnline && playbackState.currentTrackUri != null) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -773,25 +799,42 @@ private fun NowPlayingArtworkCard(
             .clickable(enabled = hasLoadedArtwork, onClick = onToggleVisualizer),
         contentAlignment = Alignment.Center
     ) {
-        val trackUri = playbackState.currentTrackUri
-        if (trackUri != null) {
-            AsyncImage(
-                model = remember(trackUri, playbackState.currentAlbumId) {
-                    TrackArtwork(
-                        trackUri = trackUri,
-                        albumId = playbackState.currentAlbumId,
-                        highRes = true
-                    )
-                },
-                contentDescription = "Обложка трека",
-                imageLoader = imageLoader,
-                contentScale = ContentScale.Crop,
-                onSuccess = { onArtworkLoaded(trackUri) },
-                onError = { onArtworkError(trackUri) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(artworkAlpha)
-            )
+        if (playbackState.isCurrentTrackOnline) {
+            val remoteArtworkUri = playbackState.currentArtworkUri
+            if (remoteArtworkUri != null) {
+                AsyncImage(
+                    model = remoteArtworkUri,
+                    contentDescription = "Обложка трека",
+                    imageLoader = imageLoader,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { onArtworkLoaded(remoteArtworkUri) },
+                    onError = { onArtworkError(remoteArtworkUri) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(artworkAlpha)
+                )
+            }
+        } else {
+            val trackUri = playbackState.currentTrackUri
+            if (trackUri != null) {
+                AsyncImage(
+                    model = remember(trackUri, playbackState.currentAlbumId) {
+                        TrackArtwork(
+                            trackUri = trackUri,
+                            albumId = playbackState.currentAlbumId,
+                            highRes = true
+                        )
+                    },
+                    contentDescription = "Обложка трека",
+                    imageLoader = imageLoader,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { onArtworkLoaded(trackUri) },
+                    onError = { onArtworkError(trackUri) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(artworkAlpha)
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -853,6 +896,8 @@ private fun NowPlayingArtworkCard(
 private fun NowPlayingControlsBlock(
     playbackState: PlaybackUiState,
     isFavorite: Boolean,
+    onlineDownloadState: OnlineDownloadState?,
+    onDownloadCurrentOnlineTrack: (() -> Unit)?,
     displayedFraction: Float,
     displayedPositionMs: Long,
     isScrubbing: Boolean,
@@ -905,33 +950,101 @@ private fun NowPlayingControlsBlock(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            IconButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleFavorite()
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isFavorite) SideBColors.AccentDim else SideBColors.SurfaceCard
-                    )
-                    .border(
-                        1.dp,
-                        if (isFavorite) {
-                            SideBColors.Accent.copy(alpha = 0.45f)
-                        } else {
-                            SideBColors.Outline
+            if (playbackState.isCurrentTrackOnline) {
+                if (onDownloadCurrentOnlineTrack != null) {
+                    val state = onlineDownloadState ?: OnlineDownloadState.Idle
+                    val isDownloaded = state is OnlineDownloadState.Downloaded
+                    val isDownloading = state is OnlineDownloadState.Downloading
+                    IconButton(
+                        onClick = {
+                            if (!isDownloading && !isDownloaded) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onDownloadCurrentOnlineTrack()
+                            }
                         },
-                        CircleShape
+                        enabled = !isDownloading,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isDownloaded || isDownloading) SideBColors.AccentDim else SideBColors.SurfaceCard
+                            )
+                            .border(
+                                1.dp,
+                                if (isDownloaded || isDownloading) {
+                                    SideBColors.Accent.copy(alpha = 0.45f)
+                                } else {
+                                    SideBColors.Outline
+                                },
+                                CircleShape
+                            )
+                    ) {
+                        when (state) {
+                            is OnlineDownloadState.Downloading -> {
+                                if (state.progress >= 0f) {
+                                    CircularProgressIndicator(
+                                        progress = { state.progress.coerceIn(0f, 1f) },
+                                        color = SideBColors.Accent,
+                                        trackColor = SideBColors.Outline,
+                                        strokeWidth = 2.2.dp,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        color = SideBColors.Accent,
+                                        strokeWidth = 2.2.dp,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            is OnlineDownloadState.Downloaded -> {
+                                Icon(
+                                    imageVector = SideBIcons.Check,
+                                    contentDescription = stringResource(R.string.online_downloaded_badge),
+                                    tint = SideBColors.Accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            else -> {
+                                Icon(
+                                    imageVector = SideBIcons.Download,
+                                    contentDescription = stringResource(R.string.online_action_download),
+                                    tint = SideBColors.Accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleFavorite()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isFavorite) SideBColors.AccentDim else SideBColors.SurfaceCard
+                        )
+                        .border(
+                            1.dp,
+                            if (isFavorite) {
+                                SideBColors.Accent.copy(alpha = 0.45f)
+                            } else {
+                                SideBColors.Outline
+                            },
+                            CircleShape
+                        )
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Убрать из избранного" else "В избранное",
+                        tint = if (isFavorite) SideBColors.Accent else SideBColors.TextSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Убрать из избранного" else "В избранное",
-                    tint = if (isFavorite) SideBColors.Accent else SideBColors.TextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
+                }
             }
         }
 
@@ -1255,24 +1368,42 @@ private fun AmbientArtworkBackdrop(
                 )
         )
 
-        val trackUri = playbackState.currentTrackUri
-        if (trackUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            AsyncImage(
-                model = remember(trackUri, playbackState.currentAlbumId) {
-                    TrackArtwork(
-                        trackUri = trackUri,
-                        albumId = playbackState.currentAlbumId,
-                        highRes = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (playbackState.isCurrentTrackOnline) {
+                val remoteArt = playbackState.currentArtworkUri
+                if (remoteArt != null) {
+                    AsyncImage(
+                        model = remoteArt,
+                        contentDescription = null,
+                        imageLoader = imageLoader,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0.24f)
+                            .blur(radius = 80.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                     )
-                },
-                contentDescription = null,
-                imageLoader = imageLoader,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.24f)
-                    .blur(radius = 80.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-            )
+                }
+            } else {
+                val trackUri = playbackState.currentTrackUri
+                if (trackUri != null) {
+                    AsyncImage(
+                        model = remember(trackUri, playbackState.currentAlbumId) {
+                            TrackArtwork(
+                                trackUri = trackUri,
+                                albumId = playbackState.currentAlbumId,
+                                highRes = false
+                            )
+                        },
+                        contentDescription = null,
+                        imageLoader = imageLoader,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0.24f)
+                            .blur(radius = 80.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    )
+                }
+            }
         }
 
         Box(

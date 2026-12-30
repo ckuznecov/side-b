@@ -1029,4 +1029,71 @@ object SideBIcons {
             }
         }.build()
     }
+
+    val Globe: ImageVector by lazy {
+        ImageVector.Builder("SideB.Globe", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3.2f)
+                arcTo(8.8f, 8.8f, 0f, true, false, 12f, 20.8f)
+                arcTo(8.8f, 8.8f, 0f, true, false, 12f, 3.2f)
+                close()
+                moveTo(3.5f, 12f)
+                horizontalLineTo(20.5f)
+                moveTo(12f, 3.2f)
+                curveTo(14.6f, 5.6f, 15.8f, 8.6f, 15.8f, 12f)
+                curveTo(15.8f, 15.4f, 14.6f, 18.4f, 12f, 20.8f)
+                curveTo(9.4f, 18.4f, 8.2f, 15.4f, 8.2f, 12f)
+                curveTo(8.2f, 8.6f, 9.4f, 5.6f, 12f, 3.2f)
+            }
+        }.build()
+    }
+
+    val Download: ImageVector by lazy {
+        ImageVector.Builder("SideB.Download", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 4f)
+                verticalLineTo(15.2f)
+                moveTo(7.5f, 11f)
+                lineTo(12f, 15.5f)
+                lineTo(16.5f, 11f)
+                moveTo(5f, 19.2f)
+                horizontalLineTo(19f)
+            }
+        }.build()
+    }
+
+    val OpenInNew: ImageVector by lazy {
+        ImageVector.Builder("SideB.OpenInNew", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14f, 5f)
+                horizontalLineTo(19f)
+                verticalLineTo(10f)
+                moveTo(19f, 5f)
+                lineTo(11f, 13f)
+                moveTo(17.5f, 13.5f)
+                verticalLineTo(17.5f)
+                curveTo(17.5f, 18.6f, 16.6f, 19.5f, 15.5f, 19.5f)
+                horizontalLineTo(6.5f)
+                curveTo(5.4f, 19.5f, 4.5f, 18.6f, 4.5f, 17.5f)
+                verticalLineTo(8.5f)
+                curveTo(4.5f, 7.4f, 5.4f, 6.5f, 6.5f, 6.5f)
+                horizontalLineTo(10.5f)
+            }
+        }.build()
+    }
 }
