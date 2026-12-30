@@ -1,0 +1,993 @@
+package app.sideb.player.ui.library
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.sideb.player.R
+import app.sideb.player.data.HitmosRepository
+import app.sideb.player.data.ImportedTrackEntry
+import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.components.SideBIcons
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun VkMusicWebViewDialog(
+    initialInput: String,
+    onTracksCollected: (playlistTitle: String, tracks: List<ImportedTrackEntry>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val initialUrl = remember(initialInput) { normalizeVkStartUrl(initialInput) }
+
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var pageProgress by remember { mutableIntStateOf(0) }
+    var currentHost by remember { mutableStateOf("m.vk.com") }
+    var currentPageTitle by remember { mutableStateOf("") }
+    var canGoBack by remember { mutableStateOf(false) }
+
+    var collectedCount by remember { mutableIntStateOf(0) }
+    var isCollecting by remember { mutableStateOf(false) }
+    var collectionFinished by remember { mutableStateOf(false) }
+    var isExporting by remember { mutableStateOf(false) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(webViewRef) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        while (isActive) {
+            delay(650L)
+            wv.evaluateJavascript(VK_POLL_STATE_JS) { raw ->
+                val stateJson = decodeJsEvalJsonObject(raw) ?: return@evaluateJavascript
+                val count = stateJson.optInt("count", 0)
+                val scrolling = stateJson.optBoolean("scrolling", false)
+                val done = stateJson.optBoolean("done", false)
+                val title = stateJson.optString("pageTitle").trim()
+
+                collectedCount = count
+                if (isCollecting && !scrolling && done) {
+                    isCollecting = false
+                    collectionFinished = true
+                }
+                if (title.isNotEmpty()) {
+                    currentPageTitle = title
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.let { wv ->
+                runCatching { wv.evaluateJavascript(VK_STOP_SCROLL_JS, null) }
+                runCatching { wv.stopLoading() }
+                runCatching { wv.webChromeClient = null }
+                runCatching { wv.destroy() }
+            }
+            webViewRef = null
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        BackHandler {
+            val wv = webViewRef
+            if (wv != null && wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                onDismiss()
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = SideBColors.Background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Шапка встроенного браузера VK
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SideBColors.SurfaceCard)
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val wv = webViewRef
+                            if (wv != null && wv.canGoBack()) {
+                                wv.goBack()
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (canGoBack) SideBIcons.ArrowBack else SideBIcons.Close,
+                            contentDescription = null,
+                            tint = SideBColors.TextPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.vk_import_browser_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SideBColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = statusNotice ?: currentHost,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (statusNotice != null) SideBColors.Accent else SideBColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            statusNotice = null
+                            isCollecting = false
+                            collectionFinished = false
+                            webViewRef?.reload()
+                        },
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.Refresh,
+                            contentDescription = stringResource(R.string.online_action_retry),
+                            tint = SideBColors.TextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isCollecting = false
+                            collectionFinished = false
+                            collectedCount = 0
+                            clearVkSessionAndReload(webViewRef, VK_DEFAULT_AUDIO_URL)
+                            statusNotice = "Сессия VK очищена"
+                        },
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.DeleteOutline,
+                            contentDescription = stringResource(R.string.vk_import_clear_session),
+                            tint = SideBColors.TextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                        },
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.Close,
+                            contentDescription = stringResource(R.string.action_cancel),
+                            tint = SideBColors.TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                if (pageProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { pageProgress / 100f },
+                        color = SideBColors.Accent,
+                        trackColor = SideBColors.Outline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                    )
+                } else {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = SideBColors.Outline.copy(alpha = 0.7f)
+                    )
+                }
+
+                // WebView с VK Музыкой
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.databaseEnabled = true
+                            settings.userAgentString = HitmosRepository.USER_AGENT
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            settings.mediaPlaybackRequiresUserGesture = true
+                            settings.setSupportMultipleWindows(false)
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+
+                            val cm = CookieManager.getInstance()
+                            cm.setAcceptCookie(true)
+                            cm.setAcceptThirdPartyCookies(this, true)
+
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val uri = request?.url ?: return false
+                                    val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                                    if (scheme != "http" && scheme != "https") {
+                                        // Не даём VK перекинуть пользователя в стороннее приложение vk:// или intent://
+                                        return true
+                                    }
+                                    return false
+                                }
+
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    super.onPageStarted(view, url, favicon)
+                                    statusNotice = null
+                                    canGoBack = view?.canGoBack() == true
+                                    url?.let { u ->
+                                        runCatching { Uri.parse(u).host }.getOrNull()
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let { currentHost = it }
+                                    }
+                                    view?.evaluateJavascript(VK_COLLECTOR_BOOTSTRAP_JS, null)
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    canGoBack = view?.canGoBack() == true
+                                    view?.evaluateJavascript(VK_COLLECTOR_BOOTSTRAP_JS, null)
+                                    view?.evaluateJavascript(VK_SCAN_ONCE_JS, null)
+                                }
+                            }
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    pageProgress = newProgress
+                                }
+
+                                override fun onReceivedTitle(view: WebView?, title: String?) {
+                                    val clean = title.orEmpty().trim()
+                                    if (clean.isNotEmpty()) {
+                                        currentPageTitle = clean
+                                    }
+                                }
+                            }
+
+                            webViewRef = this
+                            loadUrl(initialUrl)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+
+                // Нижняя панель управления сбором треков
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SideBColors.SurfaceCard)
+                        .navigationBarsPadding()
+                ) {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = SideBColors.Outline.copy(alpha = 0.8f)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (isCollecting || isExporting) {
+                                CircularProgressIndicator(
+                                    color = SideBColors.Accent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (collectedCount > 0) SideBColors.Accent else SideBColors.TextMuted
+                                        )
+                                )
+                            }
+
+                            val tracksLabel = pluralStringResource(
+                                R.plurals.tracks_count,
+                                collectedCount,
+                                collectedCount
+                            )
+                            val statusText = when {
+                                isExporting -> stringResource(R.string.vk_import_preparing)
+                                isCollecting -> stringResource(R.string.vk_import_collecting_count, tracksLabel)
+                                collectionFinished && collectedCount > 0 -> {
+                                    stringResource(R.string.vk_import_collected_ready, tracksLabel)
+                                }
+                                collectedCount > 0 -> {
+                                    stringResource(R.string.vk_import_detected_count, tracksLabel)
+                                }
+                                else -> stringResource(R.string.vk_import_browser_guide)
+                            }
+
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (collectedCount > 0 || isCollecting) {
+                                    SideBColors.TextPrimary
+                                } else {
+                                    SideBColors.TextSecondary
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isCollecting) {
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isCollecting = false
+                                        webViewRef?.evaluateJavascript(VK_STOP_SCROLL_JS, null)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp),
+                                    shape = CircleShape,
+                                    border = BorderStroke(0.75.dp, SideBColors.Outline)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.vk_import_action_pause),
+                                        color = SideBColors.TextPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else {
+                                val startLabel = if (collectedCount > 0) {
+                                    stringResource(R.string.vk_import_action_collect_more)
+                                } else {
+                                    stringResource(R.string.vk_import_action_collect)
+                                }
+                                val usePrimaryStyle = collectedCount == 0
+                                if (usePrimaryStyle) {
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            statusNotice = null
+                                            collectionFinished = false
+                                            isCollecting = true
+                                            webViewRef?.evaluateJavascript(VK_COLLECTOR_BOOTSTRAP_JS, null)
+                                            webViewRef?.evaluateJavascript(VK_START_SCROLL_JS, null)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp),
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SideBColors.Accent,
+                                            contentColor = SideBColors.OnAccent
+                                        )
+                                    ) {
+                                        Text(
+                                            text = startLabel,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            statusNotice = null
+                                            collectionFinished = false
+                                            isCollecting = true
+                                            webViewRef?.evaluateJavascript(VK_COLLECTOR_BOOTSTRAP_JS, null)
+                                            webViewRef?.evaluateJavascript(VK_START_SCROLL_JS, null)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp),
+                                        shape = CircleShape,
+                                        border = BorderStroke(0.75.dp, SideBColors.Outline)
+                                    ) {
+                                        Text(
+                                            text = startLabel,
+                                            color = SideBColors.TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (collectedCount > 0) {
+                                Button(
+                                    onClick = {
+                                        if (isExporting) return@Button
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        isCollecting = false
+                                        isExporting = true
+                                        val wv = webViewRef
+                                        if (wv == null) {
+                                            isExporting = false
+                                            return@Button
+                                        }
+                                        wv.evaluateJavascript(VK_STOP_SCROLL_JS, null)
+                                        wv.evaluateJavascript(VK_EXPORT_TRACKS_JS) { raw ->
+                                            val exported = parseExportedVkPayload(
+                                                rawEval = raw,
+                                                fallbackTitle = currentPageTitle
+                                            )
+                                            isExporting = false
+                                            if (exported.second.isNotEmpty()) {
+                                                onTracksCollected(exported.first, exported.second)
+                                            } else {
+                                                statusNotice = "Не удалось прочитать список треков"
+                                            }
+                                        }
+                                    },
+                                    enabled = !isExporting,
+                                    modifier = Modifier
+                                        .weight(1.15f)
+                                        .height(46.dp),
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SideBColors.Accent,
+                                        contentColor = SideBColors.OnAccent
+                                    )
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.vk_import_action_transfer, collectedCount),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun clearVkSessionAndReload(webView: WebView?, targetUrl: String) {
+    runCatching {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+    }
+    runCatching {
+        WebStorage.getInstance().deleteAllData()
+    }
+    webView?.let { wv ->
+        runCatching { wv.clearCache(true) }
+        runCatching { wv.clearHistory() }
+        wv.loadUrl(targetUrl)
+    }
+}
+
+internal fun normalizeVkStartUrl(rawInput: String): String {
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty()) return VK_DEFAULT_AUDIO_URL
+
+    val extracted = VK_URL_REGEX.find(trimmed)?.value?.trimEnd('.', ',', ')', ']', ';')
+        ?: if (trimmed.contains("vk.com", ignoreCase = true) || trimmed.contains("vk.ru", ignoreCase = true)) {
+            val token = trimmed.substringBefore(' ').trim()
+            if (token.startsWith("http://", ignoreCase = true) || token.startsWith("https://", ignoreCase = true)) {
+                token
+            } else {
+                "https://$token"
+            }
+        } else {
+            return VK_DEFAULT_AUDIO_URL
+        }
+
+    val uri = runCatching { Uri.parse(extracted) }.getOrNull() ?: return VK_DEFAULT_AUDIO_URL
+    val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+    val isVkHost = host == "vk.com" || host.endsWith(".vk.com") || host == "vk.ru" || host.endsWith(".vk.ru")
+    if (!isVkHost) return VK_DEFAULT_AUDIO_URL
+
+    val targetHost = if (host == "vk.com" || host == "www.vk.com" || host == "vk.ru" || host == "www.vk.ru") {
+        "m.vk.com"
+    } else {
+        host
+    }
+
+    return uri.buildUpon()
+        .scheme("https")
+        .authority(targetHost)
+        .build()
+        .toString()
+}
+
+private fun decodeJsEvalJsonObject(rawEval: String?): JSONObject? {
+    if (rawEval.isNullOrBlank() || rawEval == "null") return null
+    return runCatching {
+        val decodedString = JSONArray("[$rawEval]").getString(0)
+        if (decodedString.isBlank() || decodedString == "null") return null
+        JSONObject(decodedString)
+    }.getOrNull()
+}
+
+private fun parseExportedVkPayload(
+    rawEval: String?,
+    fallbackTitle: String
+): Pair<String, List<ImportedTrackEntry>> {
+    val obj = decodeJsEvalJsonObject(rawEval) ?: return ("VK Музыка" to emptyList())
+    val rawTitle = obj.optString("pageTitle").trim()
+        .ifEmpty { fallbackTitle.trim() }
+        .replace(Regex("\\s*[|·—-]\\s*(ВКонтакте|VK).*$", RegexOption.IGNORE_CASE), "")
+        .trim()
+        .ifEmpty { "VK Музыка" }
+
+    val arr = obj.optJSONArray("tracks") ?: return (rawTitle to emptyList())
+    val result = ArrayList<ImportedTrackEntry>(arr.length())
+    val seenIds = HashSet<String>(arr.length())
+
+    for (i in 0 until arr.length()) {
+        val item = arr.optJSONObject(i) ?: continue
+        val title = item.optString("title").trim()
+        val artist = item.optString("artist").trim().ifEmpty { "Неизвестный исполнитель" }
+        if (title.isEmpty()) continue
+        val id = item.optString("id").trim().ifEmpty { "vk_${artist.hashCode()}_${title.hashCode()}_$i" }
+        if (!seenIds.add(id)) continue
+        val durationSec = item.optLong("durationSec", 0L).coerceAtLeast(0L)
+        val rawCover = item.optString("coverUrl").trim()
+        val coverUrl = rawCover.takeIf {
+            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+        }
+        result.add(
+            ImportedTrackEntry(
+                id = id,
+                title = title,
+                artist = artist,
+                durationSec = durationSec,
+                coverUrl = coverUrl
+            )
+        )
+    }
+
+    return rawTitle to result
+}
+
+private const val VK_DEFAULT_AUDIO_URL = "https://m.vk.com/audio"
+private val VK_URL_REGEX = Regex("https?://[^\\s\"'<>]+", RegexOption.IGNORE_CASE)
+
+private const val VK_POLL_STATE_JS =
+    "(function(){return window.__sidebVk ? window.__sidebVk.readState() : '{\"count\":0,\"scrolling\":false,\"done\":false,\"pageTitle\":\"\"}';})();"
+
+private const val VK_SCAN_ONCE_JS =
+    "(function(){if(window.__sidebVk){window.__sidebVk.scanDom();}})();"
+
+private const val VK_START_SCROLL_JS =
+    "(function(){if(window.__sidebVk){window.__sidebVk.startScroll();}})();"
+
+private const val VK_STOP_SCROLL_JS =
+    "(function(){if(window.__sidebVk){window.__sidebVk.stopScroll();}})();"
+
+private const val VK_EXPORT_TRACKS_JS =
+    "(function(){return window.__sidebVk ? window.__sidebVk.exportTracks() : '{\"pageTitle\":\"VK Музыка\",\"tracks\":[]}';})();"
+
+private const val VK_COLLECTOR_BOOTSTRAP_JS = """
+(function() {
+  if (window.__sidebVk && window.__sidebVk.v === 1) {
+    window.__sidebVk.scanDom();
+    return;
+  }
+
+  var map = new Map();
+  var timer = null;
+  var idleTicks = 0;
+  var lastCount = 0;
+  var lastScrollY = -1;
+  var isDone = false;
+  var decoder = null;
+
+  function decodeHtml(str) {
+    if (!str || typeof str !== 'string') return '';
+    if (str.indexOf('&') === -1) return str.replace(/\s+/g, ' ').trim();
+    try {
+      if (!decoder) decoder = document.createElement('textarea');
+      decoder.innerHTML = str;
+      return (decoder.value || str).replace(/\s+/g, ' ').trim();
+    } catch (e) {
+      return str.replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  function parseDurText(text) {
+    if (!text) return 0;
+    var m = String(text).trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return 0;
+    if (m[3] !== undefined) {
+      return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10);
+    }
+    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  }
+
+  function pickCover(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    var parts = raw.split(',');
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var u = parts[i].trim();
+      if (u.indexOf('https://') === 0 || u.indexOf('http://') === 0) return u;
+    }
+    return null;
+  }
+
+  function addTrack(id, artist, title, durationSec, coverUrl) {
+    var cleanTitle = decodeHtml(title);
+    var cleanArtist = decodeHtml(artist);
+    if (!cleanTitle || cleanTitle.length < 1) return;
+    if (!cleanArtist) cleanArtist = 'Неизвестный исполнитель';
+    var dur = (typeof durationSec === 'number' && isFinite(durationSec) && durationSec > 0 && durationSec < 14400)
+      ? Math.round(durationSec)
+      : 0;
+    var normKey = (cleanArtist + '|' + cleanTitle).toLowerCase().replace(/\s+/g, ' ').trim();
+    var finalId = id ? String(id) : ('vk_' + normKey);
+    if (map.has(normKey)) {
+      var prev = map.get(normKey);
+      if (!prev.coverUrl && coverUrl) prev.coverUrl = coverUrl;
+      if (!prev.durationSec && dur) prev.durationSec = dur;
+      return;
+    }
+    map.set(normKey, {
+      id: finalId,
+      artist: cleanArtist,
+      title: cleanTitle,
+      durationSec: dur,
+      coverUrl: coverUrl || null
+    });
+  }
+
+  function tryAudioTuple(arr) {
+    if (!Array.isArray(arr) || arr.length < 6) return false;
+    var idNum = arr[0];
+    var ownerNum = arr[1];
+    var title = arr[3];
+    var artist = arr[4];
+    var dur = arr[5];
+    if (typeof idNum !== 'number' || typeof ownerNum !== 'number') return false;
+    if (typeof title !== 'string' || typeof artist !== 'string') return false;
+    if (typeof dur !== 'number' || dur <= 0 || dur > 14400) return false;
+    var fullTitle = title;
+    if (typeof arr[16] === 'string' && arr[16].trim().length > 0 && fullTitle.toLowerCase().indexOf(arr[16].trim().toLowerCase()) === -1) {
+      fullTitle = fullTitle + ' (' + arr[16].trim() + ')';
+    }
+    var cover = (typeof arr[14] === 'string') ? pickCover(arr[14]) : null;
+    addTrack(ownerNum + '_' + idNum, artist, fullTitle, dur, cover);
+    return true;
+  }
+
+  function tryAudioObj(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+    if (typeof obj.title !== 'string' || typeof obj.artist !== 'string') return false;
+    if (typeof obj.duration !== 'number' || obj.duration <= 0 || obj.duration > 14400) return false;
+    if (obj.id === undefined && obj.owner_id === undefined && obj.audio_id === undefined) return false;
+    var fullTitle = obj.title;
+    if (typeof obj.subtitle === 'string' && obj.subtitle.trim().length > 0 && fullTitle.toLowerCase().indexOf(obj.subtitle.trim().toLowerCase()) === -1) {
+      fullTitle = fullTitle + ' (' + obj.subtitle.trim() + ')';
+    }
+    var cover = null;
+    if (obj.album && obj.album.thumb) {
+      cover = obj.album.thumb.photo_300 || obj.album.thumb.photo_270 || obj.album.thumb.photo_600 || obj.album.thumb.photo_135 || null;
+    } else if (typeof obj.coverUrl === 'string') {
+      cover = obj.coverUrl;
+    }
+    var tid = (obj.owner_id !== undefined ? obj.owner_id : '') + '_' + (obj.id !== undefined ? obj.id : (obj.audio_id || ''));
+    addTrack(tid, obj.artist, fullTitle, obj.duration, cover);
+    return true;
+  }
+
+  function walkJson(node, depth, budget) {
+    if (!node || depth > 12 || budget.steps <= 0) return;
+    budget.steps--;
+    if (Array.isArray(node)) {
+      if (tryAudioTuple(node)) return;
+      for (var i = 0; i < node.length && budget.steps > 0; i++) {
+        walkJson(node[i], depth + 1, budget);
+      }
+      return;
+    }
+    if (typeof node === 'object') {
+      if (tryAudioObj(node)) return;
+      var keys = Object.keys(node);
+      for (var k = 0; k < keys.length && budget.steps > 0; k++) {
+        var val = node[keys[k]];
+        if (val && typeof val === 'object') {
+          walkJson(val, depth + 1, budget);
+        }
+      }
+    }
+  }
+
+  function inspectResponseText(text) {
+    if (!text || typeof text !== 'string' || text.length < 16) return;
+    var trimmed = text.trim();
+    if (trimmed.indexOf('<!--') === 0) {
+      trimmed = trimmed.slice(4).trim();
+    }
+    var firstChar = trimmed.charAt(0);
+    if (firstChar !== '{' && firstChar !== '[') return;
+    try {
+      var parsed = JSON.parse(trimmed);
+      walkJson(parsed, 0, { steps: 18000 });
+    } catch (e) {}
+  }
+
+  function isAudioUrl(url) {
+    if (!url) return false;
+    var u = String(url).toLowerCase();
+    return u.indexOf('audio') !== -1 || u.indexOf('music') !== -1 || u.indexOf('catalog') !== -1 || u.indexOf('section') !== -1;
+  }
+
+  try {
+    var origOpen = XMLHttpRequest.prototype.open;
+    var origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function(method, url) {
+      this.__sidebUrl = url;
+      return origOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function() {
+      var xhr = this;
+      if (isAudioUrl(xhr.__sidebUrl)) {
+        xhr.addEventListener('load', function() {
+          try { inspectResponseText(xhr.responseText); } catch (e) {}
+        });
+      }
+      return origSend.apply(this, arguments);
+    };
+  } catch (e) {}
+
+  try {
+    if (typeof window.fetch === 'function') {
+      var origFetch = window.fetch;
+      window.fetch = function(input) {
+        var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+        var p = origFetch.apply(this, arguments);
+        if (isAudioUrl(url)) {
+          p.then(function(resp) {
+            try {
+              resp.clone().text().then(inspectResponseText).catch(function() {});
+            } catch (e) {}
+          }).catch(function() {});
+        }
+        return p;
+      };
+    }
+  } catch (e) {}
+
+  function extractCoverFromEl(el) {
+    try {
+      var img = el.querySelector('img');
+      if (img && img.src && img.src.indexOf('http') === 0) return img.src;
+      var bgEl = el.querySelector('[style*="background-image"]');
+      if (bgEl) {
+        var m = bgEl.style.backgroundImage.match(/url\(["']?(https?:\/\/[^"')]+)["']?\)/i);
+        if (m && m[1]) return m[1];
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function scanDom() {
+    try {
+      var dataAudioEls = document.querySelectorAll('[data-audio]');
+      for (var i = 0; i < dataAudioEls.length; i++) {
+        var raw = dataAudioEls[i].getAttribute('data-audio');
+        if (!raw) continue;
+        try {
+          var arr = JSON.parse(raw);
+          if (!tryAudioTuple(arr)) {
+            walkJson(arr, 0, { steps: 300 });
+          }
+        } catch (e) {}
+      }
+
+      var rows = document.querySelectorAll('.audio_item, .audio_row, [class*="AudioRow"], [data-testid*="audio"]');
+      for (var r = 0; r < rows.length; r++) {
+        var row = rows[r];
+        var titleEl = row.querySelector('.ai_title, .audio_row__title_inner, .audio_row__title, [class*="AudioRow__title"], [class*="audio_title"]');
+        var artistEl = row.querySelector('.ai_artist, .audio_row__performers, .audio_row__artist, [class*="AudioRow__artist"], [class*="AudioRow__subtitle"], [class*="audio_artist"]');
+        if (!titleEl || !artistEl) continue;
+        var tText = (titleEl.textContent || '').trim();
+        var aText = (artistEl.textContent || '').trim();
+        if (!tText || !aText) continue;
+        var durEl = row.querySelector('.ai_dur, .audio_row__duration, [class*="duration"]');
+        var durSec = durEl ? parseDurText(durEl.textContent) : 0;
+        var cover = extractCoverFromEl(row);
+        var domId = row.getAttribute('data-full-id') || row.getAttribute('data-id') || '';
+        addTrack(domId, aText, tText, durSec, cover);
+      }
+    } catch (e) {}
+  }
+
+  function scrollStep() {
+    scanDom();
+    var beforeY = window.scrollY || document.documentElement.scrollTop || 0;
+    var stepPx = Math.max(320, Math.round(window.innerHeight * 0.85));
+    try { window.scrollBy(0, stepPx); } catch (e) {}
+
+    var movedInner = false;
+    try {
+      var scrollables = document.querySelectorAll('div, main, section');
+      for (var i = 0; i < scrollables.length; i++) {
+        var el = scrollables[i];
+        if (el.scrollHeight > el.clientHeight + 120 && el.clientHeight > 220) {
+          var prevTop = el.scrollTop;
+          el.scrollTop = prevTop + stepPx;
+          if (el.scrollTop > prevTop) movedInner = true;
+        }
+      }
+    } catch (e) {}
+
+    try {
+      var btns = document.querySelectorAll('a, button');
+      for (var b = 0; b < btns.length; b++) {
+        var txt = (btns[b].textContent || '').trim().toLowerCase();
+        if (txt === 'показать ещё' || txt === 'показать еще' || txt === 'show more') {
+          var rect = btns[b].getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0 && rect.top < window.innerHeight + 250) {
+            btns[b].click();
+            break;
+          }
+        }
+      }
+    } catch (e) {}
+
+    var afterY = window.scrollY || document.documentElement.scrollTop || 0;
+    var countNow = map.size;
+
+    if (countNow === lastCount && afterY <= beforeY + 2 && !movedInner) {
+      idleTicks++;
+    } else {
+      idleTicks = 0;
+    }
+    lastCount = countNow;
+    lastScrollY = afterY;
+
+    if (idleTicks >= 7) {
+      isDone = true;
+      stopScroll();
+    }
+  }
+
+  function startScroll() {
+    isDone = false;
+    idleTicks = 0;
+    lastCount = map.size;
+    scanDom();
+    if (timer) clearInterval(timer);
+    timer = setInterval(scrollStep, 650);
+  }
+
+  function stopScroll() {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    scanDom();
+  }
+
+  window.__sidebVk = {
+    v: 1,
+    scanDom: scanDom,
+    startScroll: startScroll,
+    stopScroll: stopScroll,
+    readState: function() {
+      scanDom();
+      return JSON.stringify({
+        count: map.size,
+        scrolling: timer !== null,
+        done: isDone,
+        pageTitle: document.title || ''
+      });
+    },
+    exportTracks: function() {
+      scanDom();
+      return JSON.stringify({
+        pageTitle: document.title || 'VK Музыка',
+        tracks: Array.from(map.values())
+      });
+    }
+  };
+
+  scanDom();
+})();
+"""

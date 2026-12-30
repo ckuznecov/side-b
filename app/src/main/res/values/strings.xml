@@ -63,6 +63,11 @@
     <string name="action_clear">Очистить</string>
     <string name="quick_start_title">Быстрый старт</string>
 
+    <string name="music_import_title">Импорт музыки</string>
+    <string name="music_import_subtitle">Перенос треков из Яндекс Музыки и VK в «Избранное»</string>
+    <string name="music_import_settings_subtitle">Яндекс Музыка и VK Музыка → в «Избранное»</string>
+    <string name="music_import_tab_yandex">Яндекс Музыка</string>
+    <string name="music_import_tab_vk">VK Музыка</string>
     <string name="yandex_import_title">Импорт из Яндекс Музыки</string>
     <string name="yandex_import_subtitle">Перенос треков по ссылке в «Избранное»</string>
     <string name="yandex_import_settings_subtitle">Перенести плейлист или «Мне нравится» по ссылке</string>
@@ -82,6 +87,21 @@
     <string name="yandex_import_not_found_header">Не нашлось автоматически (%1$d) — нажми для ручного поиска:</string>
     <string name="yandex_import_action_another">Другая ссылка</string>
     <string name="yandex_import_action_open_favorites">В Избранное</string>
+    <string name="vk_import_url_placeholder">Ссылка на плейлист VK (необязательно)</string>
+    <string name="vk_import_hint">Оставь поле пустым, чтобы открыть «Мою музыку» в VK, или вставь ссылку на конкретный плейлист.</string>
+    <string name="vk_import_privacy_note">Откроется официальная страница VK внутри приложения. Пароль остаётся только в VK, Side B забирает лишь названия треков.</string>
+    <string name="vk_import_action_open">Открыть VK Музыку</string>
+    <string name="vk_import_browser_title">VK Музыка</string>
+    <string name="vk_import_clear_session">Очистить сессию VK</string>
+    <string name="vk_import_browser_guide">Войди в VK, открой «Мою музыку» или плейлист и нажми «Собрать треки».</string>
+    <string name="vk_import_detected_count">Найдено на странице: %1$s. Нажми «Собрать ещё», чтобы пролистать весь список.</string>
+    <string name="vk_import_collecting_count">Листаем список… Собрано: %1$s</string>
+    <string name="vk_import_collected_ready">Сбор завершён: %1$s. Можно переносить!</string>
+    <string name="vk_import_preparing">Подготовка списка…</string>
+    <string name="vk_import_action_collect">Собрать треки</string>
+    <string name="vk_import_action_collect_more">Собрать ещё</string>
+    <string name="vk_import_action_pause">Пауза</string>
+    <string name="vk_import_action_transfer">Перенести (%1$d)</string>
 
     <string name="action_play_next">Играть следующим</string>
     <string name="action_add_to_queue_end">В конец очереди</string>

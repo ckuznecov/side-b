@@ -1525,7 +1525,7 @@ private fun PlaylistsOverviewContent(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.yandex_import_title),
+                        text = stringResource(R.string.music_import_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = SideBColors.TextPrimary,
@@ -1534,7 +1534,7 @@ private fun PlaylistsOverviewContent(
                     )
                     Text(
                         text = yandexImportProgressLabel
-                            ?: stringResource(R.string.yandex_import_settings_subtitle),
+                            ?: stringResource(R.string.music_import_settings_subtitle),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (yandexImportProgressLabel != null) {
                             SideBColors.Accent

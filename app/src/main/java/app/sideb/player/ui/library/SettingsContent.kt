@@ -196,9 +196,9 @@ fun SettingsContent(
 
                 SettingsActionRow(
                     icon = SideBIcons.PlaylistAdd,
-                    title = stringResource(R.string.yandex_import_title),
+                    title = stringResource(R.string.music_import_title),
                     subtitle = yandexImportProgressLabel
-                        ?: stringResource(R.string.yandex_import_settings_subtitle),
+                        ?: stringResource(R.string.music_import_settings_subtitle),
                     accentIcon = yandexImportProgressLabel != null,
                     subtitleAccent = yandexImportProgressLabel != null,
                     trailing = {

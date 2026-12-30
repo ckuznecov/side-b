@@ -22,13 +22,15 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
-data class YandexTrackEntry(
+data class ImportedTrackEntry(
     val id: String,
     val title: String,
     val artist: String,
     val durationSec: Long,
     val coverUrl: String?
 )
+
+typealias YandexTrackEntry = ImportedTrackEntry
 
 data class YandexPlaylistPayload(
     val title: String,

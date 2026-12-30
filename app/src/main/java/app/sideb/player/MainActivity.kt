@@ -91,6 +91,7 @@ import app.sideb.player.ui.library.LibraryTab
 import app.sideb.player.ui.library.UpdateDialog
 import app.sideb.player.ui.library.YandexImportSheet
 import app.sideb.player.ui.library.YandexImportStage
+import app.sideb.player.ui.library.VkMusicWebViewDialog
 import app.sideb.player.ui.library.YandexImportViewModel
 import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
@@ -143,6 +144,7 @@ private fun SideBApp(
     var nowPlayingCreatePlaylistKey by remember { mutableStateOf<String?>(null) }
     var showNowPlayingEqualizer by rememberSaveable { mutableStateOf(false) }
     var showYandexImportSheet by rememberSaveable { mutableStateOf(false) }
+    var showVkWebViewDialog by rememberSaveable { mutableStateOf(false) }
 
     val permissionsToRequest = remember {
         buildList {
@@ -650,16 +652,21 @@ private fun SideBApp(
             }
         }
 
-        if (showYandexImportSheet) {
+        if (showYandexImportSheet && !showVkWebViewDialog) {
             YandexImportSheet(
                 state = yandexImportState,
+                onSelectSource = yandexImportViewModel::onSelectSource,
                 onUrlChange = yandexImportViewModel::onUrlChange,
+                onVkUrlChange = yandexImportViewModel::onVkUrlChange,
                 onStartImport = {
                     yandexImportViewModel.startImport(
                         localTracks = uiState.visibleTracks,
                         favoriteTrackKeys = uiState.favoriteTrackKeys,
                         favoriteMatchKeys = uiState.favoriteMatchKeys
                     )
+                },
+                onOpenVkBrowser = {
+                    showVkWebViewDialog = true
                 },
                 onStopImport = yandexImportViewModel::stopImport,
                 onReset = yandexImportViewModel::resetToInput,
@@ -674,6 +681,24 @@ private fun SideBApp(
                     onlineSearchViewModel.search(query)
                 },
                 onDismiss = { showYandexImportSheet = false }
+            )
+        }
+
+        if (showVkWebViewDialog) {
+            VkMusicWebViewDialog(
+                initialInput = yandexImportState.vkUrlInput,
+                onTracksCollected = { title, entries ->
+                    showVkWebViewDialog = false
+                    showYandexImportSheet = true
+                    yandexImportViewModel.startImportFromEntries(
+                        playlistTitle = title,
+                        tracks = entries,
+                        localTracks = uiState.visibleTracks,
+                        favoriteTrackKeys = uiState.favoriteTrackKeys,
+                        favoriteMatchKeys = uiState.favoriteMatchKeys
+                    )
+                },
+                onDismiss = { showVkWebViewDialog = false }
             )
         }
 
