@@ -97,7 +97,8 @@
     <string name="vk_import_nav_playlists">Плейлисты</string>
     <string name="vk_import_mode_desktop">ПК-версия</string>
     <string name="vk_import_mode_mobile">Моб. версия</string>
-    <string name="vk_import_browser_guide">Войди в VK, открой «Мою музыку» или плейлист и нажми «Собрать треки».</string>
+    <string name="vk_import_browser_guide">Войди в VK, затем нажми «Моя музыка» сверху и «Собрать треки».</string>
+    <string name="vk_import_auth_guide">Заверши вход в VK, затем нажми «Моя музыка» сверху.</string>
     <string name="vk_import_detected_count">Найдено на странице: %1$s. Нажми «Собрать ещё», чтобы пролистать весь список.</string>
     <string name="vk_import_collecting_count">Листаем список… Собрано: %1$s</string>
     <string name="vk_import_collected_ready">Сбор завершён: %1$s. Можно переносить!</string>
