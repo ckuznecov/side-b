@@ -42,35 +42,35 @@ data class SideBColorPalette(
 }
 
 val DefaultSideBColorPalette = SideBColorPalette(
-    background = Color(0xFF0E0F12),
-    surfaceCard = Color(0xFF181A20),
-    surfaceElevated = Color(0xFF21242C),
-    outline = Color(0xFF2A2E38),
-    accent = Color(0xFFE59A4B),
-    accentDim = Color(0x26E59A4B),
-    onAccent = Color(0xFF140F0A),
-    textPrimary = Color(0xFFF3F4F6),
-    textSecondary = Color(0xFF949AA6),
-    textMuted = Color(0xFF8890A0)
+    background = Color(0xFF0B0C10),
+    surfaceCard = Color(0xFF14161D),
+    surfaceElevated = Color(0xFF1C1F28),
+    outline = Color(0xFF262A36),
+    accent = Color(0xFFE8A153),
+    accentDim = Color(0x28E8A153),
+    onAccent = Color(0xFF15100A),
+    textPrimary = Color(0xFFF5F6F8),
+    textSecondary = Color(0xFF9BA1AE),
+    textMuted = Color(0xFF777F90)
 )
 
 val AmoledSideBColorPalette = SideBColorPalette(
     background = Color(0xFF000000),
-    surfaceCard = Color(0xFF0A0B0E),
-    surfaceElevated = Color(0xFF14161B),
-    outline = Color(0xFF232730),
-    accent = Color(0xFFE59A4B),
-    accentDim = Color(0x26E59A4B),
-    onAccent = Color(0xFF140F0A),
-    textPrimary = Color(0xFFF3F4F6),
-    textSecondary = Color(0xFF949AA6),
-    textMuted = Color(0xFF8890A0)
+    surfaceCard = Color(0xFF0B0C0F),
+    surfaceElevated = Color(0xFF14161C),
+    outline = Color(0xFF20242E),
+    accent = Color(0xFFE8A153),
+    accentDim = Color(0x28E8A153),
+    onAccent = Color(0xFF15100A),
+    textPrimary = Color(0xFFF5F6F8),
+    textSecondary = Color(0xFF9BA1AE),
+    textMuted = Color(0xFF777F90)
 )
 
 val LocalSideBColors = compositionLocalOf { DefaultSideBColorPalette }
 
 object SideBColors {
-    val DefaultAccent = Color(0xFFE59A4B)
+    val DefaultAccent = Color(0xFFE8A153)
 
     val Background: Color
         @Composable
@@ -140,32 +140,45 @@ private fun buildSideBColorScheme(palette: SideBColorPalette) = darkColorScheme(
 
 private val SideBTypography = Typography(
     displaySmall = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp
     ),
     headlineSmall = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp
+    ),
+    titleLarge = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
         letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.1).sp
     ),
     bodyMedium = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp
     ),
     labelMedium = TextStyle(
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
+        letterSpacing = 0.25.sp
+    ),
+    labelSmall = TextStyle(
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.3.sp
     )
 )
 

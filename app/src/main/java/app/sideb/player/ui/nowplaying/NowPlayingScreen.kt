@@ -4,9 +4,11 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -65,6 +67,8 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -130,6 +134,7 @@ fun NowPlayingScreen(
     onSetSleepTimerEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onOpenEqualizer: () -> Unit = {},
     onNavigateToFolder: (String) -> Unit,
     onDismiss: () -> Unit,
     onDismissBySwipe: () -> Unit
@@ -412,8 +417,17 @@ fun NowPlayingScreen(
                                     onTogglePlayPause = onTogglePlayPause,
                                     onSkipNext = onSkipNext,
                                     onCycleRepeat = onCycleRepeat,
+                                    showVisualizer = showVisualizer,
+                                    canToggleVisualizer = hasLoadedArtwork,
+                                    onToggleVisualizer = {
+                                        if (hasLoadedArtwork) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            preferVisualizer = !preferVisualizer
+                                        }
+                                    },
                                     onOpenSleepTimer = { showSleepTimerSheet = true },
                                     onOpenAudioSettings = { showAudioSettingsSheet = true },
+                                    onOpenEqualizer = onOpenEqualizer,
                                     onOpenQueue = openQueueSheet
                                 )
                             }
@@ -474,8 +488,17 @@ fun NowPlayingScreen(
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
                             onCycleRepeat = onCycleRepeat,
+                            showVisualizer = showVisualizer,
+                            canToggleVisualizer = hasLoadedArtwork,
+                            onToggleVisualizer = {
+                                if (hasLoadedArtwork) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    preferVisualizer = !preferVisualizer
+                                }
+                            },
                             onOpenSleepTimer = { showSleepTimerSheet = true },
                             onOpenAudioSettings = { showAudioSettingsSheet = true },
+                            onOpenEqualizer = onOpenEqualizer,
                             onOpenQueue = openQueueSheet
                         )
                     }
@@ -785,16 +808,40 @@ private fun NowPlayingArtworkCard(
         animationSpec = tween(durationMillis = 260),
         label = "artwork_visualizer_alpha"
     )
+    val breathingScale by animateFloatAsState(
+        targetValue = if (playbackState.isPlaying) 1.0f else 0.93f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "artwork_breathing_scale"
+    )
+    val cardElevation by animateDpAsState(
+        targetValue = if (playbackState.isPlaying) 18.dp else 4.dp,
+        animationSpec = tween(durationMillis = 360),
+        label = "artwork_elevation"
+    )
+    val cardShape = RoundedCornerShape(26.dp)
 
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(28.dp))
+            .graphicsLayer {
+                scaleX = breathingScale
+                scaleY = breathingScale
+            }
+            .shadow(
+                elevation = cardElevation,
+                shape = cardShape,
+                ambientColor = SideBColors.Accent.copy(alpha = 0.25f),
+                spotColor = Color.Black.copy(alpha = 0.65f)
+            )
+            .clip(cardShape)
             .background(SideBColors.SurfaceCard)
             .border(
                 1.dp,
                 cardBorderColor,
-                RoundedCornerShape(28.dp)
+                cardShape
             )
             .clickable(enabled = hasLoadedArtwork, onClick = onToggleVisualizer),
         contentAlignment = Alignment.Center
@@ -910,8 +957,12 @@ private fun NowPlayingControlsBlock(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onCycleRepeat: () -> Unit,
+    showVisualizer: Boolean,
+    canToggleVisualizer: Boolean,
+    onToggleVisualizer: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenAudioSettings: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1192,6 +1243,9 @@ private fun NowPlayingControlsBlock(
             }
         }
 
+        val eqActive = playbackState.audioSettings.equalizerEnabled &&
+            playbackState.equalizerHardwareInfo.isSupported
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1201,12 +1255,14 @@ private fun NowPlayingControlsBlock(
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (sleepActive) SideBColors.AccentDim else SideBColors.SurfaceCard)
+                    .background(
+                        if (sleepActive) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
+                    )
                     .border(
-                        1.dp,
-                        if (sleepActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
+                        0.75.dp,
+                        if (sleepActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
                         RoundedCornerShape(14.dp)
                     )
                     .clickable {
@@ -1219,25 +1275,27 @@ private fun NowPlayingControlsBlock(
                     imageVector = SideBIcons.Bedtime,
                     contentDescription = stringResource(R.string.sleep_timer_title),
                     tint = if (sleepActive) SideBColors.Accent else SideBColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .height(46.dp)
+                    .height(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (speedModified) SideBColors.AccentDim else SideBColors.SurfaceCard)
+                    .background(
+                        if (speedModified) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
+                    )
                     .border(
-                        1.dp,
-                        if (speedModified) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
+                        0.75.dp,
+                        if (speedModified) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
                         RoundedCornerShape(14.dp)
                     )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenAudioSettings()
                     }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 11.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1249,9 +1307,66 @@ private fun NowPlayingControlsBlock(
                 )
             }
 
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (eqActive) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
+                    )
+                    .border(
+                        0.75.dp,
+                        if (eqActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenEqualizer()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = SideBIcons.Equalizer,
+                    contentDescription = stringResource(R.string.equalizer_title),
+                    tint = if (eqActive) SideBColors.Accent else SideBColors.TextSecondary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
+            if (canToggleVisualizer) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (showVisualizer) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
+                        )
+                        .border(
+                            0.75.dp,
+                            if (showVisualizer) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable(onClick = onToggleVisualizer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (showVisualizer) SideBIcons.Album else SideBIcons.GraphicEq,
+                        contentDescription = stringResource(
+                            if (showVisualizer) {
+                                R.string.visualizer_show_artwork
+                            } else {
+                                R.string.visualizer_show_spectrum
+                            }
+                        ),
+                        tint = if (showVisualizer) SideBColors.Accent else SideBColors.TextSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
             val queueTitle = stringResource(R.string.queue_title)
             val queueLabel = if (playbackState.currentIndex >= 0 && playbackState.queueSize > 0) {
-                "$queueTitle · ${playbackState.currentIndex + 1}/${playbackState.queueSize}"
+                "${playbackState.currentIndex + 1}/${playbackState.queueSize}"
             } else {
                 queueTitle
             }
@@ -1259,21 +1374,21 @@ private fun NowPlayingControlsBlock(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 46.dp)
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(SideBColors.SurfaceCard)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(14.dp))
+                    .background(SideBColors.SurfaceCard.copy(alpha = 0.85f))
+                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenQueue()
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
                     imageVector = SideBIcons.QueueMusic,
-                    contentDescription = null,
+                    contentDescription = queueTitle,
                     tint = SideBColors.Accent,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1281,7 +1396,7 @@ private fun NowPlayingControlsBlock(
                 Text(
                     text = queueLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = SideBColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1303,7 +1418,16 @@ private fun SideBSeekSlider(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val clampedValue = value.coerceIn(0f, 1f)
-    val thumbSize = if (isScrubbing) 16.dp else 12.dp
+    val thumbSize by animateDpAsState(
+        targetValue = if (isScrubbing) 16.dp else 10.dp,
+        animationSpec = tween(durationMillis = 150),
+        label = "seek_thumb_size"
+    )
+    val trackHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 6.dp else 3.dp,
+        animationSpec = tween(durationMillis = 150),
+        label = "seek_track_height"
+    )
     val activeColor = if (enabled) SideBColors.Accent else SideBColors.TextMuted
 
     Slider(
@@ -1315,7 +1439,7 @@ private fun SideBSeekSlider(
         modifier = modifier,
         thumb = {
             Box(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -1331,9 +1455,9 @@ private fun SideBSeekSlider(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
+                    .height(trackHeight)
                     .clip(CircleShape)
-                    .background(SideBColors.Outline)
+                    .background(SideBColors.Outline.copy(alpha = 0.75f))
             ) {
                 Box(
                     modifier = Modifier
@@ -1372,38 +1496,33 @@ private fun AmbientArtworkBackdrop(
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (playbackState.isCurrentTrackOnline) {
-                val remoteArt = playbackState.currentArtworkUri
-                if (remoteArt != null) {
-                    AsyncImage(
-                        model = remoteArt,
-                        contentDescription = null,
-                        imageLoader = imageLoader,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.24f)
-                            .blur(radius = 80.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+            val backdropModel: Any? = if (playbackState.isCurrentTrackOnline) {
+                playbackState.currentArtworkUri
+            } else {
+                playbackState.currentTrackUri?.let { uri ->
+                    TrackArtwork(
+                        trackUri = uri,
+                        albumId = playbackState.currentAlbumId,
+                        highRes = false
                     )
                 }
-            } else {
-                val trackUri = playbackState.currentTrackUri
-                if (trackUri != null) {
+            }
+            Crossfade(
+                targetState = backdropModel,
+                animationSpec = tween(durationMillis = 520),
+                label = "ambient_backdrop_crossfade",
+                modifier = Modifier.fillMaxSize()
+            ) { model ->
+                if (model != null) {
                     AsyncImage(
-                        model = remember(trackUri, playbackState.currentAlbumId) {
-                            TrackArtwork(
-                                trackUri = trackUri,
-                                albumId = playbackState.currentAlbumId,
-                                highRes = false
-                            )
-                        },
+                        model = model,
                         contentDescription = null,
                         imageLoader = imageLoader,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0.24f)
-                            .blur(radius = 80.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                            .alpha(0.26f)
+                            .blur(radius = 82.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                     )
                 }
             }

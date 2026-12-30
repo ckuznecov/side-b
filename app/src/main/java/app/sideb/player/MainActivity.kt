@@ -88,6 +88,7 @@ import app.sideb.player.ui.library.LibraryViewModel
 import app.sideb.player.ui.library.OnlineSearchViewModel
 import app.sideb.player.ui.library.PlaylistNameDialog
 import app.sideb.player.ui.library.UpdateDialog
+import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
 import app.sideb.player.ui.theme.SideBTheme
@@ -134,6 +135,7 @@ private fun SideBApp(
     var skipNextExitAnimation by remember { mutableStateOf(false) }
     var nowPlayingPlaylistTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var nowPlayingCreatePlaylistKey by remember { mutableStateOf<String?>(null) }
+    var showNowPlayingEqualizer by rememberSaveable { mutableStateOf(false) }
 
     val permissionsToRequest = remember {
         buildList {
@@ -355,6 +357,9 @@ private fun SideBApp(
                     onToggleDynamicColors = libraryViewModel::setDynamicColorsEnabled,
                     onOnlineQueryChange = onlineSearchViewModel::onQueryChange,
                     onOnlineSearchSubmit = { onlineSearchViewModel.search() },
+                    onOnlineSelectRecentQuery = { q -> onlineSearchViewModel.search(q) },
+                    onOnlineRemoveRecentQuery = onlineSearchViewModel::removeRecentQuery,
+                    onOnlineClearRecentQueries = onlineSearchViewModel::clearRecentQueries,
                     onOnlineRefresh = onlineSearchViewModel::refreshCurrentSearch,
                     onPlayOnlineTracks = playerViewModel::playOnlineTracks,
                     onToggleOnlineFavorite = { onlineTrack ->
@@ -524,6 +529,7 @@ private fun SideBApp(
                         onSetSleepTimerEndOfTrack = playerViewModel::setSleepTimerEndOfTrack,
                         onCancelSleepTimer = playerViewModel::cancelSleepTimer,
                         onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed,
+                        onOpenEqualizer = { showNowPlayingEqualizer = true },
                         onNavigateToFolder = { folderPath ->
                             skipNextExitAnimation = false
                             showNowPlaying = false
@@ -537,6 +543,19 @@ private fun SideBApp(
                             skipNextExitAnimation = true
                             showNowPlaying = false
                         }
+                    )
+                }
+
+                if (showNowPlayingEqualizer) {
+                    EqualizerSheet(
+                        audioSettings = playbackState.audioSettings,
+                        hardwareInfo = playbackState.equalizerHardwareInfo,
+                        onSetEnabled = playerViewModel::setEqualizerEnabled,
+                        onSelectPreset = playerViewModel::selectEqualizerPreset,
+                        onBandLevelChange = playerViewModel::setEqualizerBandLevel,
+                        onReset = playerViewModel::resetEqualizer,
+                        onOpenSystemEqualizer = { playerViewModel.openSystemEqualizer(context) },
+                        onDismiss = { showNowPlayingEqualizer = false }
                     )
                 }
 

@@ -67,6 +67,7 @@ import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.QueueItem
 import app.sideb.player.player.RemovedQueueEntry
+import app.sideb.player.ui.components.AnimatedEqIndicator
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
@@ -199,7 +200,7 @@ fun QueueSheet(
                             .fillMaxWidth()
                             .heightIn(max = 460.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         itemsIndexed(
                             items = localQueue,
@@ -396,23 +397,23 @@ private fun QueueItemRow(
 ) {
     val containerColor = when {
         isDragging -> SideBColors.SurfaceElevated
-        isCurrent -> SideBColors.SurfaceElevated
-        else -> SideBColors.Background
+        isCurrent -> SideBColors.Accent.copy(alpha = 0.12f)
+        else -> Color.Transparent
     }
     val borderColor = when {
         isDragging -> SideBColors.Accent
-        isCurrent -> SideBColors.Accent.copy(alpha = 0.5f)
-        else -> SideBColors.Outline
+        isCurrent -> SideBColors.Accent.copy(alpha = 0.30f)
+        else -> Color.Transparent
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+            .border(0.75.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onSelect)
-            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -457,11 +458,10 @@ private fun QueueItemRow(
                         .background(Color(0x990E0F12)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (isPlaying) SideBIcons.GraphicEq else SideBIcons.Pause,
-                        contentDescription = null,
-                        tint = SideBColors.Accent,
-                        modifier = Modifier.size(19.dp)
+                    AnimatedEqIndicator(
+                        isPlaying = isPlaying,
+                        color = SideBColors.Accent,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }

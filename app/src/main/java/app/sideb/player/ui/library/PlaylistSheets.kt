@@ -65,6 +65,7 @@ import app.sideb.player.data.PlaylistSummary
 import app.sideb.player.data.Track
 import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
+import app.sideb.player.ui.components.PlaylistArtMosaic
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
@@ -342,10 +343,11 @@ fun AddToPlaylistSheet(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PlaylistThumbnail(
-                                previewTrack = summary.previewTrack,
+                            PlaylistArtMosaic(
+                                tracks = summary.tracks,
                                 imageLoader = imageLoader,
-                                modifier = Modifier.size(42.dp)
+                                modifier = Modifier.size(44.dp),
+                                cornerRadius = 11.dp
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {

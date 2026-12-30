@@ -44,7 +44,8 @@ data class OnlineSearchUiState(
     val status: OnlineSearchStatus = OnlineSearchStatus.IDLE,
     val results: List<OnlineTrack> = emptyList(),
     val errorMessage: String? = null,
-    val downloadStates: Map<Long, OnlineDownloadState> = emptyMap()
+    val downloadStates: Map<Long, OnlineDownloadState> = emptyMap(),
+    val recentQueries: List<String> = emptyList()
 ) {
     val isLoading: Boolean
         get() = status == OnlineSearchStatus.LOADING
@@ -76,6 +77,14 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                 .distinctUntilChanged()
                 .collectLatest { url ->
                     currentHitmosBaseUrl = url
+                }
+        }
+        viewModelScope.launch {
+            preferences.preferencesFlow
+                .map { it.onlineSearchHistory }
+                .distinctUntilChanged()
+                .collectLatest { history ->
+                    _uiState.update { it.copy(recentQueries = history) }
                 }
         }
     }
@@ -116,6 +125,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                     errorMessage = null
                 )
             }
+            preferences.addOnlineSearchQuery(targetQuery)
 
             when (val result = aggregator.searchTracks(targetQuery, hitmosBaseUrl)) {
                 is OnlineAggregatedSearchResult.Success -> {
@@ -146,6 +156,18 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                     }
                 }
             }
+        }
+    }
+
+    fun removeRecentQuery(query: String) {
+        viewModelScope.launch {
+            preferences.removeOnlineSearchQuery(query)
+        }
+    }
+
+    fun clearRecentQueries() {
+        viewModelScope.launch {
+            preferences.clearOnlineSearchHistory()
         }
     }
 

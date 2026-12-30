@@ -26,6 +26,8 @@
     <string name="online_action_find">Найти</string>
     <string name="online_action_retry">Повторить</string>
     <string name="online_action_download">Скачать MP3</string>
+    <string name="online_recent_searches_title">Недавние запросы</string>
+    <string name="online_recent_remove">Удалить запрос</string>
     <string name="online_query_too_short">Введите минимум 2 символа для поиска</string>
     <string name="online_status_searching">Идёт поиск…</string>
     <string name="online_idle_title">Поиск и загрузка MP3</string>
@@ -58,6 +60,8 @@
     <string name="action_all_folders">Все папки</string>
     <string name="action_select_all">Выбрать всё</string>
     <string name="action_clear_all">Снять всё</string>
+    <string name="action_clear">Очистить</string>
+    <string name="quick_start_title">Быстрый старт</string>
 
     <string name="action_play_next">Играть следующим</string>
     <string name="action_add_to_queue_end">В конец очереди</string>

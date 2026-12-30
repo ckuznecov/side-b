@@ -1,8 +1,11 @@
 package app.sideb.player.ui.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,16 +22,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,22 +64,22 @@ fun SideBBottomNavBar(
     selectedTab: LibraryTab,
     onSelectTab: (LibraryTab) -> Unit
 ) {
-    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(topShape)
-            .background(SideBColors.SurfaceCard)
-            .topRoundedOutline(cornerRadius = 24.dp, color = SideBColors.Outline)
+            .background(SideBColors.Background.copy(alpha = 0.96f))
     ) {
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = SideBColors.Outline.copy(alpha = 0.55f)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             BottomNavItem(
                 label = stringResource(R.string.tab_tracks),
@@ -119,28 +124,48 @@ private fun BottomNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor = if (selected) SideBColors.AccentDim else Color.Transparent
-    val contentColor = if (selected) SideBColors.Accent else SideBColors.TextSecondary
+    val pillColor by animateColorAsState(
+        targetValue = if (selected) SideBColors.AccentDim else Color.Transparent,
+        animationSpec = tween(durationMillis = 200),
+        label = "nav_pill_color"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) SideBColors.Accent else SideBColors.TextMuted,
+        animationSpec = tween(durationMillis = 200),
+        label = "nav_content_color"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = modifier
-            .heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(backgroundColor)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .width(50.dp)
+                .height(30.dp)
+                .clip(CircleShape)
+                .background(pillColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = contentColor,
             maxLines = 1,
@@ -157,114 +182,109 @@ fun BottomSearchBar(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboardController?.show()
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SideBColors.Background)
+            .background(SideBColors.SurfaceCard)
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
     ) {
-        Box(
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = SideBColors.Outline.copy(alpha = 0.7f)
+        )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(topShape)
-                .background(SideBColors.SurfaceCard)
-                .topRoundedOutline(cornerRadius = 24.dp, color = SideBColors.Outline)
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SideBColors.Background)
+                    .border(1.dp, SideBColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .padding(start = 14.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SideBColors.Background)
-                        .border(1.dp, SideBColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                        .padding(start = 14.dp, end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = SideBIcons.Search,
-                        contentDescription = null,
-                        tint = SideBColors.Accent,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Icon(
+                    imageVector = SideBIcons.Search,
+                    contentDescription = null,
+                    tint = SideBColors.Accent,
+                    modifier = Modifier.size(19.dp)
+                )
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.search_hint),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = SideBColors.TextMuted,
-                                maxLines = 1
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.titleMedium.copy(
-                                color = SideBColors.TextPrimary
-                            ),
-                            cursorBrush = SolidColor(SideBColors.Accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = { keyboardController?.hide() }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.search_hint),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SideBColors.TextMuted,
+                            maxLines = 1
                         )
                     }
-
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onQueryChange("") },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = SideBIcons.Close,
-                                contentDescription = null,
-                                tint = SideBColors.TextSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SideBColors.SurfaceElevated)
-                        .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                        .clickable {
-                            keyboardController?.hide()
-                            onClose()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = SideBIcons.Close,
-                        contentDescription = null,
-                        tint = SideBColors.TextPrimary,
-                        modifier = Modifier.size(20.dp)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                            color = SideBColors.TextPrimary
+                        ),
+                        cursorBrush = SolidColor(SideBColors.Accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { keyboardController?.hide() }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
                     )
                 }
+
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = SideBIcons.Close,
+                            contentDescription = null,
+                            tint = SideBColors.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SideBColors.SurfaceElevated)
+                    .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+                    .clickable {
+                        keyboardController?.hide()
+                        onClose()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = SideBIcons.Close,
+                    contentDescription = null,
+                    tint = SideBColors.TextPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }

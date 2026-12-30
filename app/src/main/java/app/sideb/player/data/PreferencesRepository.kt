@@ -64,7 +64,8 @@ data class LibraryPreferences(
     val trackPlayCounts: Map<String, Int> = emptyMap(),
     val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val lastUpdateCheckMs: Long = 0L,
-    val skippedUpdateVersionCode: Long = 0L
+    val skippedUpdateVersionCode: Long = 0L,
+    val onlineSearchHistory: List<String> = emptyList()
 )
 
 class PreferencesRepository(context: Context) {
@@ -99,6 +100,7 @@ class PreferencesRepository(context: Context) {
         val HITMOS_BASE_URL = stringPreferencesKey("hitmos_base_url")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE_VERSION_CODE = longPreferencesKey("skipped_update_version_code")
+        val ONLINE_SEARCH_HISTORY_JSON = stringPreferencesKey("online_search_history_json")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
@@ -135,7 +137,8 @@ class PreferencesRepository(context: Context) {
             trackPlayCounts = decodeTrackPlayCounts(prefs[Keys.TRACK_PLAY_COUNTS_JSON]),
             hitmosBaseUrl = normalizeHitmosBaseUrl(prefs[Keys.HITMOS_BASE_URL]),
             lastUpdateCheckMs = (prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L).coerceAtLeast(0L),
-            skippedUpdateVersionCode = (prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] ?: 0L).coerceAtLeast(0L)
+            skippedUpdateVersionCode = (prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] ?: 0L).coerceAtLeast(0L),
+            onlineSearchHistory = decodeRecentTrackKeys(prefs[Keys.ONLINE_SEARCH_HISTORY_JSON])
         )
     }
 
@@ -170,6 +173,39 @@ class PreferencesRepository(context: Context) {
     suspend fun setSkippedUpdateVersionCode(versionCode: Long) {
         dataStore.edit { prefs ->
             prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] = versionCode.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun addOnlineSearchQuery(rawQuery: String) {
+        val clean = rawQuery.trim()
+        if (clean.length < 2) return
+        dataStore.edit { prefs ->
+            val current = decodeRecentTrackKeys(prefs[Keys.ONLINE_SEARCH_HISTORY_JSON])
+            val updated = buildList {
+                add(clean)
+                current.forEach { existing ->
+                    if (!existing.equals(clean, ignoreCase = true) && size < MAX_ONLINE_SEARCH_HISTORY) {
+                        add(existing)
+                    }
+                }
+            }
+            prefs[Keys.ONLINE_SEARCH_HISTORY_JSON] = encodeRecentTrackKeys(updated)
+        }
+    }
+
+    suspend fun removeOnlineSearchQuery(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = decodeRecentTrackKeys(prefs[Keys.ONLINE_SEARCH_HISTORY_JSON])
+            val updated = current.filterNot { it.equals(clean, ignoreCase = true) }
+            prefs[Keys.ONLINE_SEARCH_HISTORY_JSON] = encodeRecentTrackKeys(updated)
+        }
+    }
+
+    suspend fun clearOnlineSearchHistory() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.ONLINE_SEARCH_HISTORY_JSON)
         }
     }
 
@@ -745,6 +781,7 @@ class PreferencesRepository(context: Context) {
         private const val MAX_RECENT_TRACKS = 50
         private const val MAX_STAT_ENTRIES = 500
         private const val MAX_FAVORITE_ONLINE_TRACKS = 1000
+        private const val MAX_ONLINE_SEARCH_HISTORY = 10
 
         fun normalizeHitmosBaseUrl(raw: String?): String {
             val trimmed = raw.orEmpty().trim()
