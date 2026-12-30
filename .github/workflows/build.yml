@@ -11,6 +11,9 @@ on:
       - completed
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: build-sideb-${{ github.ref }}
   cancel-in-progress: true
@@ -26,6 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 10
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -82,6 +86,88 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-      - name: Clean up Keystore
+      - name: Publish GitHub Release & update.json
+        if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: app/build/outputs/apk/release/app-release.apk
+          UPDATE_JSON_PATH: ${{ runner.temp }}/update.json
+          NOTES_PATH: ${{ runner.temp }}/release_notes.txt
+        run: |
+          set -e
+          test -f "$APK_PATH"
+          VERSION_NAME="1.2.${GITHUB_RUN_NUMBER}"
+          TAG="v${VERSION_NAME}"
+
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+
+          apk_path = os.environ["APK_PATH"]
+          out_json = os.environ["UPDATE_JSON_PATH"]
+          notes_path = os.environ["NOTES_PATH"]
+          run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+          version_code = 100 + run_number
+          version_name = f"1.2.{run_number}"
+          tag = f"v{version_name}"
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          sha256 = hashlib.sha256()
+          with open(apk_path, "rb") as f:
+              for chunk in iter(lambda: f.read(65536), b""):
+                  sha256.update(chunk)
+
+          size_bytes = os.path.getsize(apk_path)
+
+          raw_log = []
+          try:
+              proc = subprocess.run(
+                  ["git", "log", "-n", "3", "--pretty=format:%s"],
+                  capture_output=True, text=True, check=False
+              )
+              if proc.returncode == 0:
+                  raw_log = proc.stdout.splitlines()
+          except Exception:
+              raw_log = []
+
+          lines = []
+          for msg in raw_log:
+              msg = msg.strip()
+              if not msg:
+                  continue
+              if msg.startswith("Unpack "):
+                  pkg = msg[len("Unpack "):].strip()
+                  lines.append(f"• Пакет обновления: {pkg}")
+              else:
+                  lines.append(f"• {msg}")
+
+          notes = "\n".join(lines[:3]) if lines else f"Автоматическая сборка Side B {version_name}."
+
+          with open(notes_path, "w", encoding="utf-8") as f:
+              f.write(notes + "\n")
+
+          payload = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "notes": notes,
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/app-release.apk",
+              "sha256": sha256.hexdigest(),
+              "sizeBytes": size_bytes,
+          }
+
+          with open(out_json, "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+          PY
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" "$UPDATE_JSON_PATH" --clobber
+            gh release edit "$TAG" --title "Side B v${VERSION_NAME}" --notes-file "$NOTES_PATH" --latest
+          else
+            gh release create "$TAG" "$APK_PATH" "$UPDATE_JSON_PATH" \
+              --title "Side B v${VERSION_NAME}" \
+              --notes-file "$NOTES_PATH" \
+              --latest
+          fi
+
+      - name: Clean up temporary files
         if: always()
-        run: rm -f "${RUNNER_TEMP}/sideb-release.p12"
+        run: rm -f "${RUNNER_TEMP}/sideb-release.p12" "${RUNNER_TEMP}/update.json" "${RUNNER_TEMP}/release_notes.txt"
