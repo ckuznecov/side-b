@@ -15,11 +15,10 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.key.Keyer
 import coil.request.Options
+import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -108,50 +107,49 @@ object ArtworkDiskCache {
             return null
         }
 
-        var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(uri.toString()).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("User-Agent", HitmosRepository.USER_AGENT)
-            }
-            if (connection.responseCode !in 200..299) return null
-            val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
-            if (contentType.isNotEmpty() && !contentType.startsWith("image/")) {
-                return null
-            }
+            val request = Request.Builder()
+                .url(uri.toString())
+                .header("Accept", "image/*")
+                .build()
 
-            val bytes = connection.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    total += read
-                    if (total > MAX_REMOTE_IMAGE_BYTES) return null
-                    out.write(buf, 0, read)
+            SideBNetwork.imageClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val body = response.body ?: return null
+                val contentType = body.contentType()?.toString().orEmpty().lowercase(Locale.ROOT)
+                if (contentType.isNotEmpty() && !contentType.startsWith("image/")) {
+                    return null
                 }
-                out.toByteArray()
-            }
 
-            if (bytes.isEmpty()) return null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(
-                    bounds.outWidth,
-                    bounds.outHeight,
-                    targetPx,
-                    targetPx
-                )
+                val bytes = body.byteStream().use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_REMOTE_IMAGE_BYTES) return null
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
+
+                if (bytes.isEmpty()) return null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                val decodeOptions = BitmapFactory.Options().apply {
+                    inSampleSize = calculateInSampleSize(
+                        bounds.outWidth,
+                        bounds.outHeight,
+                        targetPx,
+                        targetPx
+                    )
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
             }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
         } catch (_: Exception) {
             null
-        } finally {
-            connection?.disconnect()
         }
     }
 

@@ -16,18 +16,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 
 sealed interface HitmosSearchResult {
     data class Success(val tracks: List<OnlineTrack>) : HitmosSearchResult
@@ -48,13 +51,8 @@ sealed interface HitmosDownloadResult {
 class HitmosRepository(
     private val appContext: Context
 ) {
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val client: OkHttpClient
+        get() = SideBNetwork.client
 
     suspend fun searchTracks(
         query: String,
@@ -82,10 +80,8 @@ class HitmosRepository(
             .header("Referer", "$normalizedBase/")
             .build()
 
-        val call = client.newCall(request)
         try {
-            currentCoroutineContext().ensureActive()
-            call.execute().use { response ->
+            executeWithDohFallback(request).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (response.code == 403 || isGeoBlockPage(body)) {
                     return@withContext HitmosSearchResult.GeoBlocked(normalizedBase)
@@ -99,7 +95,6 @@ class HitmosRepository(
                 HitmosSearchResult.Success(tracks)
             }
         } catch (e: CancellationException) {
-            call.cancel()
             throw e
         } catch (_: UnknownHostException) {
             HitmosSearchResult.Error("Не удалось подключиться к $normalizedBase. Проверьте интернет или смените зеркало.")
@@ -160,6 +155,44 @@ class HitmosRepository(
         HitmosDownloadResult.Error(lastError)
     }
 
+    private suspend fun executeWithDohFallback(request: Request): Response {
+        var activeCall: Call? = null
+        try {
+            currentCoroutineContext().ensureActive()
+            val firstCall = client.newCall(request)
+            activeCall = firstCall
+            return firstCall.execute()
+        } catch (e: CancellationException) {
+            activeCall?.cancel()
+            throw e
+        } catch (firstError: IOException) {
+            val shouldTryDoh = firstError is SocketTimeoutException ||
+                firstError is UnknownHostException ||
+                firstError is ConnectException ||
+                firstError is SSLException
+
+            if (!shouldTryDoh) {
+                throw firstError
+            }
+
+            currentCoroutineContext().ensureActive()
+            val refreshed = SideBNetwork.tryRefreshDohForHost(request.url.host)
+            if (!refreshed) {
+                throw firstError
+            }
+
+            currentCoroutineContext().ensureActive()
+            val retryCall = client.newCall(request)
+            activeCall = retryCall
+            return try {
+                retryCall.execute()
+            } catch (e: CancellationException) {
+                retryCall.cancel()
+                throw e
+            }
+        }
+    }
+
     private suspend fun tryDownloadUrl(
         url: String,
         referer: String,
@@ -172,12 +205,11 @@ class HitmosRepository(
             .header("User-Agent", USER_AGENT)
             .header("Referer", referer)
             .header("Accept", "audio/mpeg,audio/*;q=0.9,*/*;q=0.5")
+            .header("Accept-Encoding", "identity")
             .build()
 
-        val call = client.newCall(request)
         try {
-            currentCoroutineContext().ensureActive()
-            call.execute().use { response ->
+            executeWithDohFallback(request).use { response ->
                 if (response.code == 403) {
                     return HitmosDownloadResult.Error("Доступ к аудиофайлу ограничен (403)")
                 }
@@ -218,7 +250,6 @@ class HitmosRepository(
                 )
             }
         } catch (e: CancellationException) {
-            call.cancel()
             throw e
         } catch (_: SocketTimeoutException) {
             return HitmosDownloadResult.Error("Таймаут скачивания файла")

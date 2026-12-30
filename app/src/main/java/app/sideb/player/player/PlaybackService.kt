@@ -19,7 +19,6 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
@@ -35,6 +34,7 @@ import app.sideb.player.MainActivity
 import app.sideb.player.data.ArtworkDiskCache
 import app.sideb.player.data.AudioSettings
 import app.sideb.player.data.HitmosRepository
+import app.sideb.player.data.SideBNetwork
 import app.sideb.player.data.PreferencesRepository
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -318,11 +318,10 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(HitmosRepository.USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
+        val httpDataSourceFactory = OkHttpMediaDataSource.Factory(
+            client = SideBNetwork.streamingClient,
+            userAgent = HitmosRepository.USER_AGENT
+        )
 
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
 
