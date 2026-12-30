@@ -293,6 +293,49 @@ class PreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun addFavoriteOnlineTracksBatch(tracks: List<OnlineTrack>): Int {
+        if (tracks.isEmpty()) return 0
+        var addedCount = 0
+        val baseTimeSec = System.currentTimeMillis() / 1000L
+        dataStore.edit { prefs ->
+            val current = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON])
+            val existingIds = current.mapTo(HashSet(current.size)) { it.id }
+            val existingMatches = current.mapNotNullTo(HashSet(current.size)) {
+                normalizeTrackMatchKey(it.artist, it.title).takeIf { key -> key.isNotEmpty() }
+            }
+
+            val toAdd = ArrayList<OnlineTrack>(tracks.size)
+            tracks.forEachIndexed { idx, track ->
+                val matchKey = normalizeTrackMatchKey(track.artist, track.title)
+                val duplicate = track.id in existingIds ||
+                    (matchKey.isNotEmpty() && matchKey in existingMatches)
+                if (!duplicate) {
+                    existingIds.add(track.id)
+                    if (matchKey.isNotEmpty()) existingMatches.add(matchKey)
+                    toAdd.add(track.copy(addedAtSec = (baseTimeSec - idx).coerceAtLeast(1L)))
+                }
+            }
+
+            addedCount = toAdd.size
+            if (toAdd.isNotEmpty()) {
+                val updated = (toAdd + current).take(MAX_FAVORITE_ONLINE_TRACKS)
+                prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON] = encodeOnlineTracks(updated)
+            }
+        }
+        return addedCount
+    }
+
+    suspend fun addLocalFavoritesBatch(stableKeys: Collection<String>) {
+        val clean = stableKeys.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_TRACK_KEYS].orEmpty().toMutableSet()
+            if (current.addAll(clean)) {
+                prefs[Keys.FAVORITE_TRACK_KEYS] = current
+            }
+        }
+    }
+
     suspend fun removeFavoriteOnlineTrack(onlineTrackId: Long, matchKey: String = "") {
         dataStore.edit { prefs ->
             val current = decodeOnlineTracks(prefs[Keys.FAVORITE_ONLINE_TRACKS_JSON])
@@ -780,7 +823,7 @@ class PreferencesRepository(context: Context) {
         const val DEFAULT_HITMOS_BASE_URL = "https://rus.hitmos.fm"
         private const val MAX_RECENT_TRACKS = 50
         private const val MAX_STAT_ENTRIES = 500
-        private const val MAX_FAVORITE_ONLINE_TRACKS = 1000
+        private const val MAX_FAVORITE_ONLINE_TRACKS = 3000
         private const val MAX_ONLINE_SEARCH_HISTORY = 10
 
         fun normalizeHitmosBaseUrl(raw: String?): String {

@@ -71,6 +71,7 @@ fun SettingsContent(
     appVersionName: String,
     isCheckingUpdate: Boolean,
     availableUpdateVersionName: String?,
+    yandexImportProgressLabel: String?,
     listState: LazyListState,
     onOpenFolders: () -> Unit,
     onOpenWhitelist: () -> Unit,
@@ -84,7 +85,8 @@ fun SettingsContent(
     onToggleDynamicColors: (Boolean) -> Unit,
     onClearRecentHistory: () -> Unit,
     onClearPlayStats: () -> Unit,
-    onCheckUpdates: () -> Unit
+    onCheckUpdates: () -> Unit,
+    onOpenYandexImport: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -187,6 +189,37 @@ fun SettingsContent(
                     onCheckedChange = { enabled ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onToggleShortTracks(enabled)
+                    }
+                )
+
+                SettingsDivider()
+
+                SettingsActionRow(
+                    icon = SideBIcons.PlaylistAdd,
+                    title = stringResource(R.string.yandex_import_title),
+                    subtitle = yandexImportProgressLabel
+                        ?: stringResource(R.string.yandex_import_settings_subtitle),
+                    accentIcon = yandexImportProgressLabel != null,
+                    subtitleAccent = yandexImportProgressLabel != null,
+                    trailing = {
+                        if (yandexImportProgressLabel != null) {
+                            CircularProgressIndicator(
+                                color = SideBColors.Accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = SideBIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = SideBColors.TextMuted,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenYandexImport()
                     }
                 )
 

@@ -87,7 +87,11 @@ import app.sideb.player.ui.library.LibraryScreen
 import app.sideb.player.ui.library.LibraryViewModel
 import app.sideb.player.ui.library.OnlineSearchViewModel
 import app.sideb.player.ui.library.PlaylistNameDialog
+import app.sideb.player.ui.library.LibraryTab
 import app.sideb.player.ui.library.UpdateDialog
+import app.sideb.player.ui.library.YandexImportSheet
+import app.sideb.player.ui.library.YandexImportStage
+import app.sideb.player.ui.library.YandexImportViewModel
 import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
@@ -117,7 +121,8 @@ private fun SideBApp(
     libraryViewModel: LibraryViewModel = viewModel(),
     playerViewModel: PlayerViewModel = viewModel(),
     onlineSearchViewModel: OnlineSearchViewModel = viewModel(),
-    appUpdateViewModel: AppUpdateViewModel = viewModel()
+    appUpdateViewModel: AppUpdateViewModel = viewModel(),
+    yandexImportViewModel: YandexImportViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -125,6 +130,7 @@ private fun SideBApp(
     val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val onlineState by onlineSearchViewModel.uiState.collectAsStateWithLifecycle()
     val updateState by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
+    val yandexImportState by yandexImportViewModel.uiState.collectAsStateWithLifecycle()
     val imageLoader = remember(context) { context.imageLoader }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -136,6 +142,7 @@ private fun SideBApp(
     var nowPlayingPlaylistTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var nowPlayingCreatePlaylistKey by remember { mutableStateOf<String?>(null) }
     var showNowPlayingEqualizer by rememberSaveable { mutableStateOf(false) }
+    var showYandexImportSheet by rememberSaveable { mutableStateOf(false) }
 
     val permissionsToRequest = remember {
         buildList {
@@ -288,7 +295,17 @@ private fun SideBApp(
                     appVersionName = updateState.installedVersionName,
                     isCheckingUpdate = updateState.isChecking,
                     availableUpdateVersionName = updateState.availableUpdate?.versionName,
+                    yandexImportProgressLabel = when (yandexImportState.stage) {
+                        YandexImportStage.LOADING_PLAYLIST -> stringResource(R.string.yandex_import_loading_playlist)
+                        YandexImportStage.MATCHING -> stringResource(
+                            R.string.yandex_import_running_short,
+                            yandexImportState.processedCount,
+                            yandexImportState.totalTracks
+                        )
+                        else -> null
+                    },
                     onCheckUpdates = appUpdateViewModel::onManualCheckClick,
+                    onOpenYandexImport = { showYandexImportSheet = true },
                     onOpenPlaylist = libraryViewModel::openPlaylist,
                     onClosePlaylist = libraryViewModel::closePlaylist,
                     onCreatePlaylist = { name, initialTrackKey ->
@@ -631,6 +648,33 @@ private fun SideBApp(
                     )
                 }
             }
+        }
+
+        if (showYandexImportSheet) {
+            YandexImportSheet(
+                state = yandexImportState,
+                onUrlChange = yandexImportViewModel::onUrlChange,
+                onStartImport = {
+                    yandexImportViewModel.startImport(
+                        localTracks = uiState.visibleTracks,
+                        favoriteTrackKeys = uiState.favoriteTrackKeys,
+                        favoriteMatchKeys = uiState.favoriteMatchKeys
+                    )
+                },
+                onStopImport = yandexImportViewModel::stopImport,
+                onReset = yandexImportViewModel::resetToInput,
+                onOpenFavorites = {
+                    showYandexImportSheet = false
+                    libraryViewModel.openFavoritesPlaylist()
+                },
+                onSearchNotFoundTrack = { entry ->
+                    showYandexImportSheet = false
+                    libraryViewModel.selectTab(LibraryTab.ONLINE)
+                    val query = "${entry.artist} ${entry.title}".trim()
+                    onlineSearchViewModel.search(query)
+                },
+                onDismiss = { showYandexImportSheet = false }
+            )
         }
 
         if (updateState.showDialog && updateState.availableUpdate != null) {

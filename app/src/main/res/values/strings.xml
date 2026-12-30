@@ -63,6 +63,26 @@
     <string name="action_clear">Очистить</string>
     <string name="quick_start_title">Быстрый старт</string>
 
+    <string name="yandex_import_title">Импорт из Яндекс Музыки</string>
+    <string name="yandex_import_subtitle">Перенос треков по ссылке в «Избранное»</string>
+    <string name="yandex_import_settings_subtitle">Перенести плейлист или «Мне нравится» по ссылке</string>
+    <string name="yandex_import_paste">Вставить</string>
+    <string name="yandex_import_hint">Открой в Яндекс Музыке «Мне нравится», плейлист или альбом → Поделиться → Скопировать ссылку и вставь её сюда. Плейлист должен быть открыт по ссылке.</string>
+    <string name="yandex_import_action_start">Перенести в Избранное</string>
+    <string name="yandex_import_loading_playlist">Загружаем список треков…</string>
+    <string name="yandex_import_running_short">Идёт перенос: %1$d из %2$d</string>
+    <string name="yandex_import_background_hint">Окно можно свернуть — перенос продолжится в фоне, а найденные треки сохраняются сразу.</string>
+    <string name="yandex_import_action_stop">Остановить</string>
+    <string name="yandex_import_action_hide">Свернуть</string>
+    <string name="yandex_import_done_title">Готово · %1$s</string>
+    <string name="yandex_import_stopped_title">Остановлено · %1$s</string>
+    <string name="yandex_import_stat_added">Добавлено</string>
+    <string name="yandex_import_stat_existing">Уже были</string>
+    <string name="yandex_import_stat_not_found">Не найдено</string>
+    <string name="yandex_import_not_found_header">Не нашлось автоматически (%1$d) — нажми для ручного поиска:</string>
+    <string name="yandex_import_action_another">Другая ссылка</string>
+    <string name="yandex_import_action_open_favorites">В Избранное</string>
+
     <string name="action_play_next">Играть следующим</string>
     <string name="action_add_to_queue_end">В конец очереди</string>
     <string name="action_add_to_playlist">Добавить в плейлист</string>

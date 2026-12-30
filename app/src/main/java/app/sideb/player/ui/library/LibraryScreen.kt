@@ -141,7 +141,9 @@ fun LibraryScreen(
     appVersionName: String,
     isCheckingUpdate: Boolean,
     availableUpdateVersionName: String?,
+    yandexImportProgressLabel: String?,
     onCheckUpdates: () -> Unit,
+    onOpenYandexImport: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onClosePlaylist: () -> Unit,
     onCreatePlaylist: (String, String?) -> Unit,
@@ -515,6 +517,7 @@ fun LibraryScreen(
                                     appVersionName = appVersionName,
                                     isCheckingUpdate = isCheckingUpdate,
                                     availableUpdateVersionName = availableUpdateVersionName,
+                                    yandexImportProgressLabel = yandexImportProgressLabel,
                                     listState = settingsListState,
                                     onOpenFolders = onOpenSettingsFolders,
                                     onOpenWhitelist = { showFolderSheet = true },
@@ -528,7 +531,8 @@ fun LibraryScreen(
                                     onToggleDynamicColors = onToggleDynamicColors,
                                     onClearRecentHistory = onClearRecentHistory,
                                     onClearPlayStats = onClearPlayStats,
-                                    onCheckUpdates = onCheckUpdates
+                                    onCheckUpdates = onCheckUpdates,
+                                    onOpenYandexImport = onOpenYandexImport
                                 )
                             }
 
@@ -817,6 +821,11 @@ fun LibraryScreen(
                                             onOpenMostPlayed = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onOpenMostPlayed()
+                                            },
+                                            yandexImportProgressLabel = yandexImportProgressLabel,
+                                            onOpenYandexImport = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onOpenYandexImport()
                                             },
                                             onCreatePlaylistClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1342,6 +1351,8 @@ private fun PlaylistsOverviewContent(
     onShuffleFavorites: () -> Unit,
     onOpenRecentlyPlayed: () -> Unit,
     onOpenMostPlayed: () -> Unit,
+    yandexImportProgressLabel: String?,
+    onOpenYandexImport: () -> Unit,
     onCreatePlaylistClick: () -> Unit,
     onOpenPlaylist: (PlaylistSummary) -> Unit,
     onOpenPlaylistMenu: (PlaylistSummary) -> Unit
@@ -1475,6 +1486,79 @@ private fun PlaylistsOverviewContent(
                     onClick = onOpenMostPlayed,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        item(key = "yandex_import_banner") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(SideBColors.SurfaceCard)
+                    .border(
+                        0.75.dp,
+                        if (yandexImportProgressLabel != null) {
+                            SideBColors.Accent.copy(alpha = 0.45f)
+                        } else {
+                            SideBColors.Outline.copy(alpha = 0.75f)
+                        },
+                        RoundedCornerShape(18.dp)
+                    )
+                    .clickable(onClick = onOpenYandexImport)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SideBColors.AccentDim),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = SideBIcons.PlaylistAdd,
+                        contentDescription = null,
+                        tint = SideBColors.Accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.yandex_import_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SideBColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = yandexImportProgressLabel
+                            ?: stringResource(R.string.yandex_import_settings_subtitle),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (yandexImportProgressLabel != null) {
+                            SideBColors.Accent
+                        } else {
+                            SideBColors.TextSecondary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (yandexImportProgressLabel != null) {
+                    CircularProgressIndicator(
+                        color = SideBColors.Accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = SideBIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = SideBColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
 

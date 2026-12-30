@@ -8,6 +8,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import kotlin.math.abs
 
 sealed interface OnlineAggregatedSearchResult {
     data class Success(val tracks: List<OnlineTrack>) : OnlineAggregatedSearchResult
@@ -103,6 +104,59 @@ class OnlineMusicAggregator(context: Context) {
         }
     }
 
+    suspend fun findBestMatch(
+        artist: String,
+        title: String,
+        durationSec: Long,
+        fallbackCoverUrl: String? = null,
+        hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL
+    ): OnlineTrack? {
+        val primaryArtist = artist.split(',', '&', ';').firstOrNull()?.trim().orEmpty()
+        val cleanTitle = stripBrackets(title).ifBlank { title.trim() }
+
+        val primaryQuery = buildString {
+            if (primaryArtist.isNotEmpty() && !primaryArtist.equals("Неизвестный исполнитель", ignoreCase = true)) {
+                append(primaryArtist)
+                append(' ')
+            }
+            append(cleanTitle)
+        }.trim()
+
+        val firstCandidates = when (val res = searchTracks(primaryQuery, hitmosBaseUrl)) {
+            is OnlineAggregatedSearchResult.Success -> res.tracks
+            is OnlineAggregatedSearchResult.Error -> emptyList()
+        }
+
+        var best = selectBestCandidate(firstCandidates, artist, title, durationSec)
+
+        if (best == null || best.second < STRONG_MATCH_SCORE) {
+            val secondaryQuery = if (artist.contains(',') && artist.trim() != primaryArtist) {
+                "${artist.trim()} $cleanTitle".take(90)
+            } else if (cleanTitle != title.trim()) {
+                "$primaryArtist ${title.trim()}".trim().take(90)
+            } else {
+                ""
+            }
+            if (secondaryQuery.length >= 2 && !secondaryQuery.equals(primaryQuery, ignoreCase = true)) {
+                val extra = when (val res = searchTracks(secondaryQuery, hitmosBaseUrl)) {
+                    is OnlineAggregatedSearchResult.Success -> res.tracks
+                    is OnlineAggregatedSearchResult.Error -> emptyList()
+                }
+                val secondBest = selectBestCandidate(extra, artist, title, durationSec)
+                if (secondBest != null && (best == null || secondBest.second > best.second)) {
+                    best = secondBest
+                }
+            }
+        }
+
+        val winner = best?.takeIf { it.second >= MIN_ACCEPT_SCORE }?.first ?: return null
+        return if (winner.imageUrl.isNullOrBlank() && !fallbackCoverUrl.isNullOrBlank()) {
+            winner.copy(imageUrl = fallbackCoverUrl)
+        } else {
+            winner
+        }
+    }
+
     suspend fun downloadTrack(
         track: OnlineTrack,
         hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
@@ -142,6 +196,155 @@ class OnlineMusicAggregator(context: Context) {
         return result
     }
 
+    private fun selectBestCandidate(
+        candidates: List<OnlineTrack>,
+        targetArtist: String,
+        targetTitle: String,
+        targetDurationSec: Long
+    ): Pair<OnlineTrack, Int>? {
+        if (candidates.isEmpty()) return null
+        var bestTrack: OnlineTrack? = null
+        var bestScore = Int.MIN_VALUE
+
+        val targetNormTitle = normalizeForDedup(stripBrackets(targetTitle)).ifEmpty { normalizeForDedup(targetTitle) }
+        val targetNormFullTitle = normalizeForDedup(targetTitle)
+        val targetTitleTokens = tokenize(targetNormTitle)
+        val targetArtists = targetArtist.split(',', '&', ';', '/')
+            .map { normalizeForDedup(it) }
+            .filter { it.isNotEmpty() }
+        val targetArtistTokens = targetArtists.flatMap { tokenize(it) }.toSet()
+        val targetFullCombined = normalizeForDedup("$targetArtist $targetTitle")
+
+        for (candidate in candidates) {
+            val score = scoreCandidate(
+                candidate = candidate,
+                targetNormTitle = targetNormTitle,
+                targetNormFullTitle = targetNormFullTitle,
+                targetTitleTokens = targetTitleTokens,
+                targetArtists = targetArtists,
+                targetArtistTokens = targetArtistTokens,
+                targetFullCombined = targetFullCombined,
+                targetDurationSec = targetDurationSec
+            )
+            if (score > bestScore) {
+                bestScore = score
+                bestTrack = candidate
+            }
+        }
+
+        return bestTrack?.let { it to bestScore }
+    }
+
+    private fun scoreCandidate(
+        candidate: OnlineTrack,
+        targetNormTitle: String,
+        targetNormFullTitle: String,
+        targetTitleTokens: Set<String>,
+        targetArtists: List<String>,
+        targetArtistTokens: Set<String>,
+        targetFullCombined: String,
+        targetDurationSec: Long
+    ): Int {
+        val candNormTitle = normalizeForDedup(candidate.title)
+        val candCleanTitle = normalizeForDedup(stripBrackets(candidate.title)).ifEmpty { candNormTitle }
+        val candNormArtist = normalizeForDedup(candidate.artist)
+        val candCombined = "$candNormArtist $candNormTitle"
+
+        var score = 0
+
+        // 1. Название трека
+        val titleMatches = when {
+            candNormTitle == targetNormFullTitle || candCleanTitle == targetNormTitle -> {
+                score += 55
+                true
+            }
+            targetNormTitle.length >= 3 && (candNormTitle.contains(targetNormTitle) || targetNormTitle.contains(candCleanTitle)) -> {
+                score += 36
+                true
+            }
+            else -> {
+                val candTokens = tokenize(candNormTitle)
+                if (targetTitleTokens.isNotEmpty()) {
+                    val overlap = targetTitleTokens.count { it in candTokens }
+                    val ratio = overlap.toFloat() / targetTitleTokens.size.toFloat()
+                    if (ratio >= 0.75f) {
+                        score += 30
+                        true
+                    } else if (ratio >= 0.5f) {
+                        score += 18
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+        }
+        if (!titleMatches) return -100
+
+        // 2. Исполнитель
+        if (targetArtists.isNotEmpty()) {
+            val exactArtistMatch = targetArtists.any { ta ->
+                candNormArtist == ta || candNormArtist.contains(ta) || ta.contains(candNormArtist)
+            }
+            if (exactArtistMatch) {
+                score += 40
+            } else {
+                val candArtistTokens = tokenize(candCombined)
+                val overlap = targetArtistTokens.count { it in candArtistTokens }
+                if (overlap > 0 && targetArtistTokens.isNotEmpty()) {
+                    val ratio = overlap.toFloat() / targetArtistTokens.size.toFloat()
+                    score += (ratio * 30f).toInt()
+                } else {
+                    score -= 22
+                }
+            }
+        }
+
+        // 3. Длительность (сильный сигнал для выбора оригинала)
+        if (targetDurationSec > 0L && candidate.durationSec > 0L) {
+            val diff = abs(targetDurationSec - candidate.durationSec)
+            score += when {
+                diff <= 3L -> 24
+                diff <= 7L -> 15
+                diff <= 15L -> 6
+                diff <= 30L -> -4
+                diff <= 60L -> -18
+                else -> -32
+            }
+        }
+
+        // 4. Штраф за случайные ремиксы / slowed / bass boosted / каверы, если их не было в исходнике
+        for (variant in UNWANTED_VARIANT_TOKENS) {
+            val wantedInTarget = targetFullCombined.contains(variant)
+            if (!wantedInTarget && candCombined.contains(variant)) {
+                score -= 26
+                break
+            }
+        }
+
+        // 5. Небольшой бонус за наличие обложки
+        if (!candidate.imageUrl.isNullOrBlank()) {
+            score += 5
+        }
+
+        return score
+    }
+
+    private fun stripBrackets(raw: String): String {
+        return BRACKETS_REGEX.replace(raw, " ")
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+    }
+
+    private fun tokenize(normalized: String): Set<String> {
+        if (normalized.isEmpty()) return emptySet()
+        return normalized.split(' ')
+            .filter { it.length >= 2 }
+            .toSet()
+    }
+
     private fun buildDedupSignature(track: OnlineTrack): String {
         val artist = normalizeForDedup(track.artist)
         val title = normalizeForDedup(track.title)
@@ -160,7 +363,15 @@ class OnlineMusicAggregator(context: Context) {
 
     companion object {
         private const val SECOND_SOURCE_GRACE_MS = 1_500L
+        private const val MIN_ACCEPT_SCORE = 46
+        private const val STRONG_MATCH_SCORE = 85
         private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{Nd}]+")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
+        private val BRACKETS_REGEX = Regex("[(\\[{][^)\\]}]*[)\\]}]")
+        private val UNWANTED_VARIANT_TOKENS = listOf(
+            "remix", "ремикс", "rmx", "slowed", "speed up", "sped up", "nightcore",
+            "bass boosted", "bassboost", "8d", "cover", "кавер", "karaoke", "караоке",
+            "instrumental", "минус", "ringtone", "рингтон", "mashup", "мешап", "live"
+        )
     }
 }
