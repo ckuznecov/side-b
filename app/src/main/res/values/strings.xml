@@ -93,12 +93,13 @@
     <string name="vk_import_action_open">Открыть VK Музыку</string>
     <string name="vk_import_browser_title">VK Музыка</string>
     <string name="vk_import_clear_session">Очистить сессию VK</string>
+    <string name="vk_import_nav_login">Войти</string>
     <string name="vk_import_nav_my_music">Моя музыка</string>
     <string name="vk_import_nav_playlists">Плейлисты</string>
-    <string name="vk_import_mode_desktop">ПК-версия</string>
-    <string name="vk_import_mode_mobile">Моб. версия</string>
+    <string name="vk_import_need_login_guide">Сначала войди в аккаунт VK, чтобы открыть «Мою музыку».</string>
+    <string name="vk_import_action_login">Войти в VK</string>
     <string name="vk_import_browser_guide">Войди в VK, затем нажми «Моя музыка» сверху и «Собрать треки».</string>
-    <string name="vk_import_auth_guide">Заверши вход в VK, затем нажми «Моя музыка» сверху.</string>
+    <string name="vk_import_auth_guide">Войди в аккаунт VK — после входа сразу откроется «Моя музыка».</string>
     <string name="vk_import_detected_count">Найдено на странице: %1$s. Нажми «Собрать ещё», чтобы пролистать весь список.</string>
     <string name="vk_import_collecting_count">Листаем список… Собрано: %1$s</string>
     <string name="vk_import_collected_ready">Сбор завершён: %1$s. Можно переносить!</string>

@@ -1,7 +1,6 @@
 package app.sideb.player.ui.library
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
@@ -57,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -83,33 +81,31 @@ fun VkMusicWebViewDialog(
     onTracksCollected: (playlistTitle: String, tracks: List<ImportedTrackEntry>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
 
-    // Используем родной User-Agent Android WebView для мобильного режима:
-    // так id.vk.ru запускает собственный стабильный WebView-поток входа и не зависает
-    // на попытках Chrome-переброса в приложение VK / WebOTP.
-    val nativeMobileUa = remember(context) {
-        runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
+    val hasExplicitInput = remember(initialInput) { initialInput.trim().isNotEmpty() }
+    val initialLoggedIn = remember { hasVkSessionCookie() }
+    val initialRootDomain = remember { detectVkCookieRootDomain() }
+    val initialUrl = remember(initialInput, initialLoggedIn, initialRootDomain) {
+        if (hasExplicitInput) {
+            normalizeVkMobileUrl(initialInput, rootDomain = initialRootDomain)
+        } else if (initialLoggedIn) {
+            "https://m.$initialRootDomain/audio?section=all"
+        } else {
+            // Без авторизации открываем сразу форму входа, чтобы не попадать на гостевую витрину с 18 треками
+            "https://m.$initialRootDomain/login"
+        }
     }
-    val desktopUa = remember(context) { buildDesktopUserAgent(context) }
 
-    var isDesktopMode by remember { mutableStateOf(false) }
-    var activeVkRootDomain by remember { mutableStateOf("vk.com") }
+    var activeVkRootDomain by remember { mutableStateOf(initialRootDomain) }
+    var isLoggedIn by remember { mutableStateOf(initialLoggedIn) }
     var detectedUid by remember { mutableStateOf<String?>(null) }
-
-    val initialUrl = remember(initialInput) {
-        normalizeVkStartUrl(
-            rawInput = initialInput,
-            useDesktop = false,
-            rootDomain = "vk.com"
-        )
-    }
+    var pendingPostLoginRedirect by remember { mutableStateOf(!initialLoggedIn) }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var pageProgress by remember { mutableIntStateOf(0) }
-    var currentHost by remember { mutableStateOf("m.vk.com") }
+    var currentHost by remember { mutableStateOf("m.$initialRootDomain") }
     var currentUrl by remember { mutableStateOf(initialUrl) }
     var currentPageTitle by remember { mutableStateOf("") }
     var canGoBack by remember { mutableStateOf(false) }
@@ -122,13 +118,6 @@ fun VkMusicWebViewDialog(
 
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val isAuthPage = remember(currentUrl) { isVkAuthUrl(currentUrl) }
-
-    fun applyWebViewMode(wv: WebView, enableDesktop: Boolean) {
-        isDesktopMode = enableDesktop
-        wv.settings.userAgentString = if (enableDesktop) desktopUa else nativeMobileUa
-        wv.settings.useWideViewPort = enableDesktop
-        wv.settings.loadWithOverviewMode = enableDesktop
-    }
 
     fun navigateToVkUrl(targetUrl: String, resetList: Boolean = true) {
         isCollecting = false
@@ -146,25 +135,33 @@ fun VkMusicWebViewDialog(
     fun openMyAudioSection(section: String) {
         val wv = webViewRef ?: return
         val domain = activeVkRootDomain
-        val loadWithUid: (String?) -> Unit = { uid ->
-            // Полный список «Моя музыка» (500+ треков) и плейлисты открываем в ПК-версии
-            applyWebViewMode(wv, enableDesktop = true)
-            val target = if (!uid.isNullOrBlank()) {
-                "https://$domain/audios$uid?section=$section"
-            } else {
-                "https://$domain/audio"
+        val loggedInNow = isLoggedIn || hasVkSessionCookie()
+        isLoggedIn = loggedInNow
+
+        if (!loggedInNow) {
+            pendingPostLoginRedirect = true
+            navigateToVkUrl("https://m.$domain/login", resetList = true)
+            return
+        }
+
+        val loadForUid: (String?) -> Unit = { uid ->
+            val target = when {
+                section == "playlists" && !uid.isNullOrBlank() -> "https://m.$domain/audios$uid?section=playlists"
+                section == "playlists" -> "https://m.$domain/audio?section=playlists"
+                !uid.isNullOrBlank() -> "https://m.$domain/audios$uid?section=all"
+                else -> "https://m.$domain/audio?section=all"
             }
             navigateToVkUrl(target, resetList = true)
         }
 
         val knownUid = detectedUid
         if (!knownUid.isNullOrBlank()) {
-            loadWithUid(knownUid)
+            loadForUid(knownUid)
             return
         }
 
         if (isVkAuthUrl(currentUrl)) {
-            loadWithUid(null)
+            loadForUid(null)
             return
         }
 
@@ -173,40 +170,18 @@ fun VkMusicWebViewDialog(
             if (found != null) {
                 detectedUid = found
             }
-            loadWithUid(found)
+            loadForUid(found)
         }
-    }
-
-    fun switchDesktopMode(enableDesktop: Boolean) {
-        val wv = webViewRef ?: return
-        applyWebViewMode(wv, enableDesktop)
-
-        val liveUrl = wv.url.orEmpty()
-        val liveHost = runCatching { Uri.parse(liveUrl).host.orEmpty() }.getOrDefault("")
-        val domain = resolveVkRootDomain(liveHost, activeVkRootDomain)
-        activeVkRootDomain = domain
-
-        val target = if (liveUrl.isNotBlank() && isVkDomain(liveHost) && !isVkAuthUrl(liveUrl)) {
-            normalizeVkStartUrl(
-                rawInput = liveUrl,
-                useDesktop = enableDesktop,
-                rootDomain = domain
-            )
-        } else {
-            val uid = detectedUid
-            if (enableDesktop) {
-                if (!uid.isNullOrBlank()) "https://$domain/audios$uid?section=all" else "https://$domain/audio"
-            } else {
-                "https://m.$domain/audio"
-            }
-        }
-        navigateToVkUrl(target, resetList = true)
     }
 
     LaunchedEffect(webViewRef) {
         val wv = webViewRef ?: return@LaunchedEffect
         while (isActive) {
             delay(700L)
+            val cookieLoggedIn = hasVkSessionCookie()
+            if (cookieLoggedIn && !isLoggedIn) {
+                isLoggedIn = true
+            }
             if (isVkAuthUrl(currentUrl)) continue
             wv.evaluateJavascript(VK_POLL_STATE_JS) { raw ->
                 val stateJson = decodeJsEvalJsonObject(raw) ?: return@evaluateJavascript
@@ -218,6 +193,7 @@ fun VkMusicWebViewDialog(
 
                 if (uid.isNotEmpty() && uid != "0" && uid.all(Char::isDigit)) {
                     detectedUid = uid
+                    isLoggedIn = true
                 }
                 collectedCount = count
                 if (isCollecting && !scrolling && done) {
@@ -260,7 +236,7 @@ fun VkMusicWebViewDialog(
         color = SideBColors.Background
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Шапка встроенного браузера VK
+            // Шапка встроенного мобильного браузера VK
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -336,8 +312,9 @@ fun VkMusicWebViewDialog(
                         collectionFinished = false
                         collectedCount = 0
                         detectedUid = null
-                        webViewRef?.let { wv -> applyWebViewMode(wv, enableDesktop = false) }
-                        clearVkSessionAndReload(webViewRef, "https://m.vk.com/audio")
+                        isLoggedIn = false
+                        pendingPostLoginRedirect = true
+                        clearVkSessionAndReload(webViewRef, "https://m.vk.com/login")
                         statusNotice = "Сессия VK очищена"
                     },
                     modifier = Modifier.size(42.dp)
@@ -366,7 +343,7 @@ fun VkMusicWebViewDialog(
                 }
             }
 
-            // Быстрая навигация по разделам VK (скрываем при открытой клавиатуре для большего места форме входа)
+            // Быстрая навигация (только мобильная версия VK)
             if (!isImeVisible) {
                 Row(
                     modifier = Modifier
@@ -377,9 +354,21 @@ fun VkMusicWebViewDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (!isLoggedIn) {
+                        VkQuickNavChip(
+                            label = stringResource(R.string.vk_import_nav_login),
+                            accent = true,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                pendingPostLoginRedirect = true
+                                navigateToVkUrl("https://m.$activeVkRootDomain/login", resetList = true)
+                            }
+                        )
+                    }
+
                     VkQuickNavChip(
                         label = stringResource(R.string.vk_import_nav_my_music),
-                        accent = true,
+                        accent = isLoggedIn,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             openMyAudioSection("all")
@@ -392,19 +381,6 @@ fun VkMusicWebViewDialog(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             openMyAudioSection("playlists")
-                        }
-                    )
-
-                    VkQuickNavChip(
-                        label = if (isDesktopMode) {
-                            stringResource(R.string.vk_import_mode_desktop)
-                        } else {
-                            stringResource(R.string.vk_import_mode_mobile)
-                        },
-                        accent = isDesktopMode,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            switchDesktopMode(!isDesktopMode)
                         }
                     )
                 }
@@ -426,7 +402,7 @@ fun VkMusicWebViewDialog(
                 )
             }
 
-            // WebView с VK Музыкой
+            // Мобильный WebView VK (родной User-Agent Android WebView, без ПК-версии)
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
@@ -440,11 +416,6 @@ fun VkMusicWebViewDialog(
                         settings.mediaPlaybackRequiresUserGesture = true
                         settings.setSupportMultipleWindows(false)
                         settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.useWideViewPort = false
-                        settings.loadWithOverviewMode = false
-                        settings.setSupportZoom(true)
-                        settings.builtInZoomControls = true
-                        settings.displayZoomControls = false
 
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
@@ -458,11 +429,9 @@ fun VkMusicWebViewDialog(
                                 val uri = request?.url ?: return false
                                 val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
 
-                                // Блокируем только попытки открыть внешние приложения/маркеты.
-                                // Никогда не блокируем about:, blob:, data:, javascript: и подфреймы!
                                 if (scheme in EXTERNAL_APP_SCHEMES) {
                                     if (!isVkAuthUrl(currentUrl)) {
-                                        statusNotice = "Нажми «Моя музыка» сверху"
+                                        statusNotice = "Переход в приложение VK заблокирован"
                                     }
                                     return true
                                 }
@@ -473,23 +442,8 @@ fun VkMusicWebViewDialog(
                                 val isMainFrame = request.isForMainFrame
                                 val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
                                 if (isMainFrame && isBlockedAppRedirectHost(host)) {
-                                    statusNotice = "Нажми «Моя музыка» сверху"
+                                    statusNotice = "Переход в магазин приложений заблокирован"
                                     return true
-                                }
-
-                                // В ПК-режиме удерживаем основные аудио-страницы на ПК-версии того же домена
-                                if (isMainFrame && isDesktopMode && (host == "m.vk.com" || host == "m.vk.ru")) {
-                                    val urlStr = uri.toString()
-                                    if (!isVkAuthUrl(urlStr)) {
-                                        val sameDomainDesktop = host.removePrefix("m.")
-                                        val desktopUrl = uri.buildUpon()
-                                            .scheme("https")
-                                            .authority(sameDomainDesktop)
-                                            .build()
-                                            .toString()
-                                        view?.loadUrl(desktopUrl)
-                                        return true
-                                    }
                                 }
                                 return false
                             }
@@ -522,12 +476,47 @@ fun VkMusicWebViewDialog(
                                     activeVkRootDomain = resolveVkRootDomain(host, activeVkRootDomain)
                                 }
 
+                                val cookieAuth = hasVkSessionCookie()
+                                if (cookieAuth) {
+                                    isLoggedIn = true
+                                }
+
                                 if (isVkAuthUrl(safeUrl)) {
                                     return
                                 }
 
                                 view?.evaluateJavascript(VK_COLLECTOR_BOOTSTRAP_JS, null)
                                 view?.evaluateJavascript(VK_SCAN_ONCE_JS, null)
+
+                                // Сразу после успешного входа (когда VK перекинул на ленту /feed или главную /)
+                                // автоматически открываем раздел «Моя музыка» в мобильной версии.
+                                if (pendingPostLoginRedirect && cookieAuth && view != null) {
+                                    val pathLower = runCatching { Uri.parse(safeUrl).path.orEmpty() }
+                                        .getOrDefault("")
+                                        .lowercase(Locale.ROOT)
+                                        .trimEnd('/')
+                                    val isAlreadyAudio = pathLower.startsWith("/audio") || pathLower.startsWith("/music")
+                                    if (!isAlreadyAudio) {
+                                        pendingPostLoginRedirect = false
+                                        val domain = resolveVkRootDomain(host, activeVkRootDomain)
+                                        view.evaluateJavascript(VK_DETECT_LOGGED_IN_UID_JS) { raw ->
+                                            val uid = decodeJsEvalString(raw)
+                                                ?.takeIf { it.all(Char::isDigit) && it != "0" }
+                                            if (uid != null) {
+                                                detectedUid = uid
+                                            }
+                                            val target = if (hasExplicitInput) {
+                                                normalizeVkMobileUrl(initialInput, rootDomain = domain)
+                                            } else if (uid != null) {
+                                                "https://m.$domain/audios$uid?section=all"
+                                            } else {
+                                                "https://m.$domain/audio?section=all"
+                                            }
+                                            collectedCount = 0
+                                            view.loadUrl(target)
+                                        }
+                                    }
+                                }
                             }
 
                             override fun onReceivedError(
@@ -564,7 +553,7 @@ fun VkMusicWebViewDialog(
                     .weight(1f)
             )
 
-            // Нижнюю панель сбора скрываем, пока открыта клавиатура, чтобы не сжимать форму входа VK
+            // Нижнюю панель скрываем при открытой клавиатуре, чтобы не сжимать форму входа VK
             if (!isImeVisible) {
                 Column(
                     modifier = Modifier
@@ -600,7 +589,11 @@ fun VkMusicWebViewDialog(
                                         .size(10.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (collectedCount > 0) SideBColors.Accent else SideBColors.TextMuted
+                                            if (collectedCount > 0 && (isLoggedIn || hasExplicitInput)) {
+                                                SideBColors.Accent
+                                            } else {
+                                                SideBColors.TextMuted
+                                            }
                                         )
                                 )
                             }
@@ -610,9 +603,11 @@ fun VkMusicWebViewDialog(
                                 collectedCount,
                                 collectedCount
                             )
+                            val showGuestWarning = !isLoggedIn && !hasExplicitInput && !isAuthPage
                             val statusText = when {
                                 isExporting -> stringResource(R.string.vk_import_preparing)
                                 isAuthPage -> stringResource(R.string.vk_import_auth_guide)
+                                showGuestWarning -> stringResource(R.string.vk_import_need_login_guide)
                                 isCollecting -> stringResource(R.string.vk_import_collecting_count, tracksLabel)
                                 collectionFinished && collectedCount > 0 -> {
                                     stringResource(R.string.vk_import_collected_ready, tracksLabel)
@@ -637,7 +632,29 @@ fun VkMusicWebViewDialog(
                             )
                         }
 
-                        if (!isAuthPage) {
+                        if (!isLoggedIn && !hasExplicitInput && !isAuthPage) {
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pendingPostLoginRedirect = true
+                                    navigateToVkUrl("https://m.$activeVkRootDomain/login", resetList = true)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SideBColors.Accent,
+                                    contentColor = SideBColors.OnAccent
+                                )
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vk_import_action_login),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        } else if (!isAuthPage) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -801,10 +818,47 @@ private fun VkQuickNavChip(
     }
 }
 
-private fun buildDesktopUserAgent(context: Context): String {
-    val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
-    val chromeToken = CHROME_VER_REGEX.find(defaultUa)?.value ?: "Chrome/131.0.0.0"
-    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeToken Safari/537.36"
+private fun hasVkSessionCookie(): Boolean {
+    return runCatching {
+        val cm = CookieManager.getInstance()
+        val urls = listOf(
+            "https://m.vk.com",
+            "https://vk.com",
+            "https://m.vk.ru",
+            "https://vk.ru"
+        )
+        urls.any { url ->
+            val ck = cm.getCookie(url).orEmpty()
+            hasAuthCookieValue(ck, "remixsid") || hasAuthCookieValue(ck, "remixnsid")
+        }
+    }.getOrDefault(false)
+}
+
+private fun detectVkCookieRootDomain(): String {
+    return runCatching {
+        val cm = CookieManager.getInstance()
+        val ruCk = cm.getCookie("https://m.vk.ru").orEmpty() + ";" + cm.getCookie("https://vk.ru").orEmpty()
+        if (hasAuthCookieValue(ruCk, "remixsid") || hasAuthCookieValue(ruCk, "remixnsid")) {
+            "vk.ru"
+        } else {
+            "vk.com"
+        }
+    }.getOrDefault("vk.com")
+}
+
+private fun hasAuthCookieValue(cookieHeader: String, name: String): Boolean {
+    if (cookieHeader.isBlank()) return false
+    val parts = cookieHeader.split(';')
+    for (part in parts) {
+        val trimmed = part.trim()
+        if (trimmed.startsWith("$name=", ignoreCase = true)) {
+            val value = trimmed.substringAfter('=').trim()
+            if (value.isNotEmpty() && !value.equals("DELETED", ignoreCase = true)) {
+                return true
+            }
+        }
+    }
+    return false
 }
 
 private fun clearVkSessionAndReload(webView: WebView?, targetUrl: String) {
@@ -857,12 +911,11 @@ private fun isBlockedAppRedirectHost(host: String): Boolean {
         h.contains("trk.mail.ru")
 }
 
-internal fun normalizeVkStartUrl(
+internal fun normalizeVkMobileUrl(
     rawInput: String,
-    useDesktop: Boolean = false,
     rootDomain: String = "vk.com"
 ): String {
-    val defaultUrl = if (useDesktop) "https://$rootDomain/audio" else "https://m.$rootDomain/audio"
+    val defaultUrl = "https://m.$rootDomain/audio?section=all"
     val trimmed = rawInput.trim()
     if (trimmed.isEmpty()) return defaultUrl
 
@@ -885,7 +938,6 @@ internal fun normalizeVkStartUrl(
     val resolvedRoot = resolveVkRootDomain(host, rootDomain)
     val targetHost = when {
         host.startsWith("id.") || host.startsWith("login.") || host.startsWith("oauth.") -> host
-        useDesktop -> resolvedRoot
         else -> "m.$resolvedRoot"
     }
 
@@ -951,19 +1003,17 @@ private fun parseExportedVkPayload(
 }
 
 private val EXTERNAL_APP_SCHEMES = setOf("vk", "vkid", "vkontakte", "intent", "market", "tel", "mailto")
-private val CHROME_VER_REGEX = Regex("Chrome/[0-9.]+")
 private val VK_URL_REGEX = Regex("https?://[^\\s\"'<>]+", RegexOption.IGNORE_CASE)
 
-// Определяем ТОЛЬКО реальный UID авторизованного пользователя (никогда не берём чужие ссылки из витрины)
 private const val VK_DETECT_LOGGED_IN_UID_JS = """
 (function() {
   try {
     if (window.vk && Number(window.vk.id) > 0) return String(window.vk.id);
-    if (window.vk && window.vk.pe && Number(window.vk.id) > 0) return String(window.vk.id);
-    var p = (window.location.pathname || '').split('?')[0].split('#')[0]; while (p.length > 1 && p.charAt(p.length - 1) === '/') { p = p.slice(0, -1); }
+    var p = (window.location.pathname || '').split('?')[0].split('#')[0];
+    while (p.length > 1 && p.charAt(p.length - 1) === '/') { p = p.slice(0, -1); }
     if (p.indexOf('/audios') === 0) {
       var tail = p.slice(7);
-      if (/^\d{3,12}/.test(tail) && tail.replace(/\d/g, '') === '' && tail !== '0') return tail;
+      if (tail.length >= 3 && tail.length <= 12 && tail.replace(/[0-9]/g, '') === '' && tail !== '0') return tail;
     }
     var ck = document.cookie || '';
     var mCk = ck.match(/(?:^|;\s*)remixuid=(\d{3,12})/);
@@ -1000,7 +1050,7 @@ private const val VK_COLLECTOR_BOOTSTRAP_JS = """
     }
   } catch (e) {}
 
-  if (window.__sidebVk && window.__sidebVk.v === 4) {
+  if (window.__sidebVk && window.__sidebVk.v === 5) {
     window.__sidebVk.scanDom();
     return;
   }
@@ -1221,7 +1271,11 @@ private const val VK_COLLECTOR_BOOTSTRAP_JS = """
     if (u.indexOf('id.vk.') !== -1 || u.indexOf('login.vk.') !== -1 || u.indexOf('oauth.vk.') !== -1) {
       return false;
     }
-    return u.indexOf('al_audio') !== -1 || u.indexOf('/audio') !== -1 || u.indexOf('catalog.get') !== -1;
+    return u.indexOf('al_audio') !== -1 ||
+      u.indexOf('/audio') !== -1 ||
+      u.indexOf('audio.get') !== -1 ||
+      u.indexOf('catalog.get') !== -1 ||
+      u.indexOf('music') !== -1;
   }
 
   try {
@@ -1309,7 +1363,7 @@ private const val VK_COLLECTOR_BOOTSTRAP_JS = """
   function scrollStep() {
     scanDom();
     var beforeY = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
-    var stepPx = Math.max(520, Math.round(window.innerHeight * 1.15));
+    var stepPx = Math.max(460, Math.round(window.innerHeight * 1.1));
     try {
       window.scrollBy(0, stepPx);
       if (document.documentElement) document.documentElement.scrollTop += stepPx;
@@ -1386,7 +1440,7 @@ private const val VK_COLLECTOR_BOOTSTRAP_JS = """
   }
 
   window.__sidebVk = {
-    v: 4,
+    v: 5,
     scanDom: scanDom,
     startScroll: startScroll,
     stopScroll: stopScroll,
