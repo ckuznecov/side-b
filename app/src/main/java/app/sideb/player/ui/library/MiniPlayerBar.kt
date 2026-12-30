@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,7 +79,7 @@ fun MiniPlayerBar(
     val scope = rememberCoroutineScope()
 
     val verticalThresholdPx = with(density) { 40.dp.toPx() }
-    val horizontalThresholdPx = with(density) { 56.dp.toPx() }
+    val horizontalThresholdPx = with(density) { 54.dp.toPx() }
     val maxHorizontalShiftPx = with(density) { 64.dp.toPx() }
     val axisLockSlopPx = with(density) { 10.dp.toPx() }
 
@@ -96,26 +97,32 @@ fun MiniPlayerBar(
         label = "mini_player_tint"
     )
     val onActiveTint = remember(activeTint) {
-        if (activeTint.luminance() > 0.40f) Color(0xFF140F0A) else Color(0xFFF8F9FA)
+        if (activeTint.luminance() > 0.38f) Color(0xFF140B06) else Color(0xFFF6F5F1)
     }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .shadow(
+                elevation = 10.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.55f),
+                spotColor = Color.Black.copy(alpha = 0.7f)
+            )
             .clip(shape)
             .background(SideBColors.SurfaceElevated)
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
-                        activeTint.copy(alpha = 0.16f),
-                        activeTint.copy(alpha = 0.05f),
-                        SideBColors.SurfaceCard.copy(alpha = 0.35f)
+                        activeTint.copy(alpha = 0.14f),
+                        activeTint.copy(alpha = 0.03f),
+                        Color.Transparent
                     )
                 )
             )
-            .border(0.75.dp, activeTint.copy(alpha = 0.24f), shape)
+            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.85f), shape)
             .pointerInput(Unit) {
                 var axis = MiniPlayerDragAxis.NONE
                 var totalX = 0f
@@ -201,7 +208,7 @@ fun MiniPlayerBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp),
+                    .padding(start = 8.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -213,16 +220,20 @@ fun MiniPlayerBar(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(9.dp))
                             .background(SideBColors.SurfaceCard)
-                            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.7f), RoundedCornerShape(11.dp)),
+                            .border(
+                                0.75.dp,
+                                activeTint.copy(alpha = 0.35f),
+                                RoundedCornerShape(9.dp)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = SideBIcons.MusicNote,
                             contentDescription = null,
                             tint = SideBColors.TextMuted,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         TrackArtworkImage(
                             isOnline = state.isCurrentTrackOnline,
@@ -234,7 +245,7 @@ fun MiniPlayerBar(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(11.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -245,6 +256,7 @@ fun MiniPlayerBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(1.dp))
                         Text(
                             text = state.currentArtist.ifEmpty { "Неизвестный исполнитель" },
                             style = MaterialTheme.typography.bodyMedium,
@@ -255,31 +267,15 @@ fun MiniPlayerBar(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSkipPrevious()
-                        },
-                        enabled = state.hasPrevious,
-                        modifier = Modifier.size(width = 35.dp, height = 42.dp)
-                    ) {
-                        Icon(
-                            imageVector = SideBIcons.SkipPrevious,
-                            contentDescription = "Предыдущий трек",
-                            tint = if (state.hasPrevious) SideBColors.TextPrimary else SideBColors.TextMuted,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-
                     Box(
                         modifier = Modifier
-                            .size(width = 40.dp, height = 42.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -298,7 +294,7 @@ fun MiniPlayerBar(
                                 imageVector = if (state.isPlaying) SideBIcons.Pause else SideBIcons.PlayArrow,
                                 contentDescription = if (state.isPlaying) "Пауза" else "Воспроизвести",
                                 tint = onActiveTint,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -309,7 +305,7 @@ fun MiniPlayerBar(
                             onSkipNext()
                         },
                         enabled = state.hasNext,
-                        modifier = Modifier.size(width = 35.dp, height = 42.dp)
+                        modifier = Modifier.size(width = 36.dp, height = 40.dp)
                     ) {
                         Icon(
                             imageVector = SideBIcons.SkipNext,
@@ -324,13 +320,13 @@ fun MiniPlayerBar(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onClosePlayer()
                         },
-                        modifier = Modifier.size(width = 32.dp, height = 42.dp)
+                        modifier = Modifier.size(width = 32.dp, height = 40.dp)
                     ) {
                         Icon(
                             imageVector = SideBIcons.Close,
                             contentDescription = stringResource(R.string.action_close_player),
                             tint = SideBColors.TextSecondary,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -339,8 +335,8 @@ fun MiniPlayerBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .background(SideBColors.Outline.copy(alpha = 0.45f))
+                    .height(2.5.dp)
+                    .background(SideBColors.SurfaceRecessed)
             ) {
                 Box(
                     modifier = Modifier

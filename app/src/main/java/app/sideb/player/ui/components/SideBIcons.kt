@@ -10,6 +10,78 @@ import androidx.compose.ui.unit.dp
 
 object SideBIcons {
 
+    val Home: ImageVector by lazy {
+        ImageVector.Builder("SideB.Home", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3.5f, 10.8f)
+                lineTo(12f, 4f)
+                lineTo(20.5f, 10.8f)
+                moveTo(6f, 9.5f)
+                verticalLineTo(19f)
+                curveTo(6f, 19.55f, 6.45f, 20f, 7f, 20f)
+                horizontalLineTo(17f)
+                curveTo(17.55f, 20f, 18f, 19.55f, 18f, 19f)
+                verticalLineTo(9.5f)
+                moveTo(10f, 20f)
+                verticalLineTo(14.5f)
+                horizontalLineTo(14f)
+                verticalLineTo(20f)
+            }
+        }.build()
+    }
+
+    val PhoneDevice: ImageVector by lazy {
+        ImageVector.Builder("SideB.PhoneDevice", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.5f, 3.5f)
+                horizontalLineTo(16.5f)
+                curveTo(17.33f, 3.5f, 18f, 4.17f, 18f, 5f)
+                verticalLineTo(19f)
+                curveTo(18f, 19.83f, 17.33f, 20.5f, 16.5f, 20.5f)
+                horizontalLineTo(7.5f)
+                curveTo(6.67f, 20.5f, 6f, 19.83f, 6f, 19f)
+                verticalLineTo(5f)
+                curveTo(6f, 4.17f, 6.67f, 3.5f, 7.5f, 3.5f)
+                close()
+                moveTo(10.5f, 17.5f)
+                horizontalLineTo(13.5f)
+            }
+        }.build()
+    }
+
+    val AllSources: ImageVector by lazy {
+        ImageVector.Builder("SideB.AllSources", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 4.5f)
+                lineTo(20f, 8.8f)
+                lineTo(12f, 13.1f)
+                lineTo(4f, 8.8f)
+                close()
+                moveTo(4f, 12.8f)
+                lineTo(12f, 17.1f)
+                lineTo(20f, 12.8f)
+                moveTo(4f, 16.6f)
+                lineTo(12f, 20.5f)
+                lineTo(20f, 16.6f)
+            }
+        }.build()
+    }
+
     val Album: ImageVector by lazy {
         ImageVector.Builder("SideB.Album", 24.dp, 24.dp, 24f, 24f).apply {
             path(

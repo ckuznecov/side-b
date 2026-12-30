@@ -53,10 +53,10 @@ fun AnimatedEqIndicator(
 ) {
     if (!isPlaying) {
         Canvas(modifier = modifier) {
-            val barWidth = (size.width * 0.20f).coerceAtLeast(2.dp.toPx())
+            val barWidth = (size.width * 0.21f).coerceAtLeast(2.dp.toPx())
             val gap = (size.width - barWidth * 3f) / 2f
-            val heights = floatArrayOf(0.32f, 0.56f, 0.28f)
-            val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+            val heights = floatArrayOf(0.30f, 0.56f, 0.26f)
+            val corner = CornerRadius(barWidth * 0.35f, barWidth * 0.35f)
             for (i in 0 until 3) {
                 val h = size.height * heights[i]
                 val x = i * (barWidth + gap)
@@ -73,38 +73,38 @@ fun AnimatedEqIndicator(
 
     val transition = rememberInfiniteTransition(label = "sideb_eq_bars")
     val h0 by transition.animateFloat(
-        initialValue = 0.26f,
+        initialValue = 0.24f,
         targetValue = 0.94f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "eq_bar_0"
     )
     val h1 by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 0.28f,
+        initialValue = 0.90f,
+        targetValue = 0.26f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "eq_bar_1"
     )
     val h2 by transition.animateFloat(
-        initialValue = 0.38f,
+        initialValue = 0.36f,
         targetValue = 0.86f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 370, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 360, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "eq_bar_2"
     )
 
     Canvas(modifier = modifier) {
-        val barWidth = (size.width * 0.20f).coerceAtLeast(2.dp.toPx())
+        val barWidth = (size.width * 0.21f).coerceAtLeast(2.dp.toPx())
         val gap = (size.width - barWidth * 3f) / 2f
         val heights = floatArrayOf(h0, h1, h2)
-        val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+        val corner = CornerRadius(barWidth * 0.35f, barWidth * 0.35f)
         for (i in 0 until 3) {
             val h = (size.height * heights[i]).coerceAtLeast(barWidth)
             val x = i * (barWidth + gap)
@@ -123,21 +123,21 @@ fun TrackCoverThumb(
     track: Track,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
-    iconSize: Dp = 20.dp
+    cornerRadius: Dp = 10.dp,
+    iconSize: Dp = 19.dp
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .clip(shape)
             .background(SideBColors.SurfaceElevated)
-            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.65f), shape),
+            .border(0.5.dp, SideBColors.Outline.copy(alpha = 0.55f), shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = SideBIcons.MusicNote,
             contentDescription = null,
-            tint = SideBColors.TextMuted.copy(alpha = 0.7f),
+            tint = SideBColors.TextMuted.copy(alpha = 0.65f),
             modifier = Modifier.size(iconSize)
         )
         TrackArtworkImage(
@@ -225,7 +225,7 @@ fun PlaylistArtMosaic(
     imageLoader: ImageLoader,
     fallbackIcon: ImageVector = SideBIcons.PlaylistPlay,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 14.dp,
     accentGradient: Boolean = false
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -259,7 +259,7 @@ fun PlaylistArtMosaic(
     val backgroundBrush = if (accentGradient) {
         Brush.linearGradient(
             colors = listOf(
-                SideBColors.Accent.copy(alpha = 0.28f),
+                SideBColors.Accent.copy(alpha = 0.24f),
                 SideBColors.SurfaceElevated
             )
         )
@@ -276,14 +276,14 @@ fun PlaylistArtMosaic(
         modifier = modifier
             .clip(shape)
             .background(backgroundBrush)
-            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.7f), shape),
+            .border(0.5.dp, SideBColors.Outline.copy(alpha = 0.6f), shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = fallbackIcon,
             contentDescription = null,
             tint = SideBColors.Accent.copy(alpha = 0.85f),
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier.size(26.dp)
         )
 
         when {
@@ -305,7 +305,7 @@ fun PlaylistArtMosaic(
                             modifier = Modifier
                                 .width(1.dp)
                                 .fillMaxHeight()
-                                .background(SideBColors.Background.copy(alpha = 0.65f))
+                                .background(SideBColors.Background.copy(alpha = 0.7f))
                         )
                         MosaicCell(
                             track = distinctSamples[1],
@@ -319,7 +319,7 @@ fun PlaylistArtMosaic(
                         modifier = Modifier
                             .height(1.dp)
                             .fillMaxWidth()
-                            .background(SideBColors.Background.copy(alpha = 0.65f))
+                            .background(SideBColors.Background.copy(alpha = 0.7f))
                     )
                     Row(
                         modifier = Modifier
@@ -337,7 +337,7 @@ fun PlaylistArtMosaic(
                             modifier = Modifier
                                 .width(1.dp)
                                 .fillMaxHeight()
-                                .background(SideBColors.Background.copy(alpha = 0.65f))
+                                .background(SideBColors.Background.copy(alpha = 0.7f))
                         )
                         MosaicCell(
                             track = distinctSamples[3],
@@ -388,20 +388,20 @@ private fun MosaicCell(
 @Composable
 fun ShimmerBox(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(10.dp)
+    shape: Shape = RoundedCornerShape(8.dp)
 ) {
     val transition = rememberInfiniteTransition(label = "sideb_shimmer")
     val shift by transition.animateFloat(
         initialValue = -0.6f,
         targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_shift"
     )
-    val base = SideBColors.SurfaceElevated
-    val highlight = SideBColors.Outline.copy(alpha = 0.85f)
+    val base = SideBColors.SurfaceCard
+    val highlight = SideBColors.SurfaceElevated
 
     Box(
         modifier = modifier

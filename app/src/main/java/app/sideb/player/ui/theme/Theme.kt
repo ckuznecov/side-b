@@ -11,6 +11,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -19,6 +20,7 @@ data class SideBColorPalette(
     val background: Color,
     val surfaceCard: Color,
     val surfaceElevated: Color,
+    val surfaceRecessed: Color,
     val outline: Color,
     val accent: Color,
     val accentDim: Color,
@@ -26,20 +28,20 @@ data class SideBColorPalette(
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
-    val error: Color = Color(0xFFE57373),
+    val error: Color = Color(0xFFE86C6C),
     val errorSoft: Color = Color(0xFFFFA8A8),
-    val errorContainer: Color = Color(0xFF332022),
-    val errorOutline: Color = Color(0xFF6B3A3E),
+    val errorContainer: Color = Color(0xFF2D1B1C),
+    val errorOutline: Color = Color(0xFF633639),
     val onErrorContainer: Color = Color(0xFFFFD0D0),
-    val errorAction: Color = Color(0xFFB73B42),
-    val errorDismissBackground: Color = Color(0xFF4A2024),
+    val errorAction: Color = Color(0xFFC23B40),
+    val errorDismissBackground: Color = Color(0xFF471E22),
     val errorDismissIcon: Color = Color(0xFFFFB4B4)
 ) {
     fun withAccent(accentColor: Color): SideBColorPalette {
-        val contrastOnAccent = if (accentColor.luminance() > 0.40f) {
-            Color(0xFF140F0A)
+        val contrastOnAccent = if (accentColor.luminance() > 0.38f) {
+            Color(0xFF140B06)
         } else {
-            Color(0xFFF8F9FA)
+            Color(0xFFF6F5F1)
         }
         return copy(
             accent = accentColor,
@@ -50,35 +52,37 @@ data class SideBColorPalette(
 }
 
 val DefaultSideBColorPalette = SideBColorPalette(
-    background = Color(0xFF0B0C10),
-    surfaceCard = Color(0xFF14161D),
-    surfaceElevated = Color(0xFF1C1F28),
-    outline = Color(0xFF262A36),
-    accent = Color(0xFFE8A153),
-    accentDim = Color(0x28E8A153),
-    onAccent = Color(0xFF15100A),
-    textPrimary = Color(0xFFF5F6F8),
-    textSecondary = Color(0xFF9BA1AE),
-    textMuted = Color(0xFF777F90)
+    background = Color(0xFF0C0C0E),
+    surfaceCard = Color(0xFF151519),
+    surfaceElevated = Color(0xFF1E1F25),
+    surfaceRecessed = Color(0xFF09090B),
+    outline = Color(0xFF2A2B33),
+    accent = Color(0xFFFF6B2C),
+    accentDim = Color(0x26FF6B2C),
+    onAccent = Color(0xFF140A05),
+    textPrimary = Color(0xFFF4F3EF),
+    textSecondary = Color(0xFF9C9B96),
+    textMuted = Color(0xFF6C6B67)
 )
 
 val AmoledSideBColorPalette = SideBColorPalette(
     background = Color(0xFF000000),
-    surfaceCard = Color(0xFF0B0C0F),
-    surfaceElevated = Color(0xFF14161C),
-    outline = Color(0xFF20242E),
-    accent = Color(0xFFE8A153),
-    accentDim = Color(0x28E8A153),
-    onAccent = Color(0xFF15100A),
-    textPrimary = Color(0xFFF5F6F8),
-    textSecondary = Color(0xFF9BA1AE),
-    textMuted = Color(0xFF777F90)
+    surfaceCard = Color(0xFF0B0B0D),
+    surfaceElevated = Color(0xFF141519),
+    surfaceRecessed = Color(0xFF000000),
+    outline = Color(0xFF202128),
+    accent = Color(0xFFFF6B2C),
+    accentDim = Color(0x26FF6B2C),
+    onAccent = Color(0xFF140A05),
+    textPrimary = Color(0xFFF4F3EF),
+    textSecondary = Color(0xFF9C9B96),
+    textMuted = Color(0xFF6C6B67)
 )
 
 val LocalSideBColors = compositionLocalOf { DefaultSideBColorPalette }
 
 object SideBColors {
-    val DefaultAccent = Color(0xFFE8A153)
+    val DefaultAccent = Color(0xFFFF6B2C)
 
     val Background: Color
         @Composable
@@ -94,6 +98,11 @@ object SideBColors {
         @Composable
         @ReadOnlyComposable
         get() = LocalSideBColors.current.surfaceElevated
+
+    val SurfaceRecessed: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.surfaceRecessed
 
     val Outline: Color
         @Composable
@@ -171,6 +180,35 @@ object SideBColors {
         get() = LocalSideBColors.current.errorDismissIcon
 }
 
+object SideBTextStyles {
+    val monoTime = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.2.sp,
+        fontFeatureSettings = "tnum"
+    )
+
+    val monoBadge = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.8.sp,
+        fontFeatureSettings = "tnum"
+    )
+
+    val monoMicro = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 9.5.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 0.4.sp,
+        fontFeatureSettings = "tnum"
+    )
+}
+
 private fun buildSideBColorScheme(palette: SideBColorPalette) = darkColorScheme(
     primary = palette.accent,
     onPrimary = palette.onAccent,
@@ -192,26 +230,26 @@ private fun buildSideBColorScheme(palette: SideBColorPalette) = darkColorScheme(
 private val SideBTypography = Typography(
     displaySmall = TextStyle(
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
         letterSpacing = (-0.6).sp
     ),
     headlineSmall = TextStyle(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.3).sp
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.35).sp
     ),
     titleLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp
+        fontSize = 17.5.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.25).sp
     ),
     titleMedium = TextStyle(
         fontWeight = FontWeight.Medium,
-        fontSize = 15.5.sp,
-        lineHeight = 21.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         letterSpacing = (-0.1).sp
     ),
     bodyMedium = TextStyle(
@@ -223,13 +261,15 @@ private val SideBTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.25.sp
+        letterSpacing = 0.2.sp,
+        fontFeatureSettings = "tnum"
     ),
     labelSmall = TextStyle(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.3.sp
+        letterSpacing = 0.35.sp,
+        fontFeatureSettings = "tnum"
     )
 )
 

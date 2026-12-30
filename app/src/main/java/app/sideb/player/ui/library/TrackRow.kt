@@ -47,6 +47,7 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.components.TrackCoverThumb
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import coil.ImageLoader
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -63,14 +64,9 @@ fun TrackRow(
     onOpenMenu: () -> Unit,
     trailingBadge: String? = null
 ) {
-    val rowShape = RoundedCornerShape(14.dp)
+    val rowShape = RoundedCornerShape(12.dp)
     val containerColor = if (isCurrent) {
-        SideBColors.Accent.copy(alpha = 0.11f)
-    } else {
-        Color.Transparent
-    }
-    val borderColor = if (isCurrent) {
-        SideBColors.Accent.copy(alpha = 0.28f)
+        SideBColors.SurfaceCard
     } else {
         Color.Transparent
     }
@@ -80,27 +76,45 @@ fun TrackRow(
             .fillMaxWidth()
             .clip(rowShape)
             .background(containerColor)
-            .border(0.75.dp, borderColor, rowShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onOpenMenu
             )
-            .padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = if (isCurrent) 6.dp else 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (isCurrent) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(SideBColors.Accent)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .background(SideBColors.SurfaceElevated)
-                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                .border(
+                    width = 0.5.dp,
+                    color = if (isCurrent) {
+                        SideBColors.Accent.copy(alpha = 0.45f)
+                    } else {
+                        SideBColors.Outline.copy(alpha = 0.55f)
+                    },
+                    shape = RoundedCornerShape(9.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = SideBIcons.MusicNote,
                 contentDescription = null,
-                tint = SideBColors.TextMuted.copy(alpha = 0.7f),
-                modifier = Modifier.size(21.dp)
+                tint = SideBColors.TextMuted.copy(alpha = 0.65f),
+                modifier = Modifier.size(20.dp)
             )
             TrackArtworkImage(
                 track = track,
@@ -111,13 +125,13 @@ fun TrackRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xA60B0C10)),
+                        .background(Color(0xB30C0C0E)),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedEqIndicator(
                         isPlaying = isPlaying,
                         color = SideBColors.Accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -142,20 +156,22 @@ fun TrackRow(
                 if (track.isOnline) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(SideBColors.AccentDim)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.online_track_badge),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = stringResource(R.string.online_track_badge).uppercase(),
+                            style = SideBTextStyles.monoMicro,
                             color = SideBColors.Accent,
                             maxLines = 1
                         )
                     }
                 }
             }
+
             Spacer(modifier = Modifier.height(2.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -170,18 +186,26 @@ fun TrackRow(
                 )
                 if (track.durationMs > 0L) {
                     Text(
-                        text = " · ${formatDuration(track.durationMs)}",
+                        text = " · ",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = SideBColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = formatDuration(track.durationMs),
+                        style = SideBTextStyles.monoTime,
                         color = SideBColors.TextMuted,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
             }
+
             if (showFolderSubtitle && !track.isOnline && track.folderPath.isNotBlank()) {
                 Text(
                     text = track.folderPath,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = SideBTextStyles.monoMicro,
                     color = SideBColors.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -193,13 +217,13 @@ fun TrackRow(
             Spacer(modifier = Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(SideBColors.AccentDim)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = trailingBadge,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = SideBTextStyles.monoTime,
                     fontWeight = FontWeight.SemiBold,
                     color = SideBColors.Accent,
                     maxLines = 1
@@ -208,26 +232,26 @@ fun TrackRow(
         } else {
             IconButton(
                 onClick = onToggleFavorite,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
                     contentDescription = null,
-                    tint = if (isFavorite) SideBColors.Accent else SideBColors.TextMuted.copy(alpha = 0.72f),
-                    modifier = Modifier.size(19.dp)
+                    tint = if (isFavorite) SideBColors.Accent else SideBColors.TextMuted.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
         IconButton(
             onClick = onOpenMenu,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(38.dp)
         ) {
             Icon(
                 imageVector = SideBIcons.MoreVert,
                 contentDescription = null,
-                tint = SideBColors.TextSecondary.copy(alpha = 0.85f),
-                modifier = Modifier.size(19.dp)
+                tint = SideBColors.TextSecondary.copy(alpha = 0.78f),
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -258,7 +282,7 @@ fun TrackActionsSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -268,15 +292,19 @@ fun TrackActionsSheet(
                 .padding(bottom = 20.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SideBColors.SurfaceRecessed)
+                    .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (imageLoader != null) {
                     TrackCoverThumb(
                         track = track,
                         imageLoader = imageLoader,
-                        modifier = Modifier.size(48.dp),
-                        cornerRadius = 12.dp
+                        modifier = Modifier.size(46.dp),
+                        cornerRadius = 9.dp
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                 }
@@ -290,19 +318,34 @@ fun TrackActionsSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SideBColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SideBColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (track.durationMs > 0L) {
+                            Text(
+                                text = " · ",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SideBColors.TextMuted
+                            )
+                            Text(
+                                text = formatDuration(track.durationMs),
+                                style = SideBTextStyles.monoTime,
+                                color = SideBColors.TextMuted
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = SideBColors.Outline.copy(alpha = 0.7f))
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = SideBColors.Outline.copy(alpha = 0.6f))
+            Spacer(modifier = Modifier.height(6.dp))
 
             TrackActionRow(
                 icon = SideBIcons.PlaylistPlay,
@@ -419,10 +462,10 @@ private fun TrackActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -430,7 +473,7 @@ private fun TrackActionRow(
             imageVector = icon,
             contentDescription = null,
             tint = if (tint == SideBColors.TextPrimary) SideBColors.TextSecondary else tint,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,

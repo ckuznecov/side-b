@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -105,6 +104,7 @@ import app.sideb.player.ui.components.shareAudioTrack
 import app.sideb.player.ui.library.OnlineDownloadState
 import app.sideb.player.ui.theme.LocalSideBColors
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -310,7 +310,7 @@ fun NowPlayingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 24.dp, vertical = 10.dp)
+                    .padding(horizontal = 22.dp, vertical = 10.dp)
             ) {
                 val isLandscape = maxWidth > maxHeight
 
@@ -438,10 +438,10 @@ fun NowPlayingScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .padding(vertical = 16.dp),
+                                .padding(vertical = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            val artSize = minOf(maxWidth, maxHeight, 340.dp)
+                            val artSize = minOf(maxWidth, maxHeight, 360.dp)
                             NowPlayingArtworkCard(
                                 playbackState = playbackState,
                                 imageLoader = imageLoader,
@@ -583,16 +583,15 @@ private fun NowPlayingTopBar(
         IconButton(
             onClick = onCollapse,
             modifier = Modifier
-                .size(48.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(SideBColors.SurfaceCard.copy(alpha = 0.72f))
-                .border(1.dp, SideBColors.Outline.copy(alpha = 0.8f), CircleShape)
         ) {
             Icon(
                 imageVector = SideBIcons.KeyboardArrowDown,
                 contentDescription = "Свернуть плеер",
                 tint = SideBColors.TextPrimary,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
 
@@ -615,13 +614,8 @@ private fun NowPlayingTopBar(
                 }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(SideBColors.AccentDim)
-                        .border(
-                            1.dp,
-                            SideBColors.Accent.copy(alpha = 0.45f),
-                            RoundedCornerShape(10.dp)
-                        )
                         .clickable(onClick = onOpenSleepTimer)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -635,30 +629,42 @@ private fun NowPlayingTopBar(
                     )
                     Text(
                         text = badgeText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = SideBTextStyles.monoBadge,
                         color = SideBColors.Accent,
                         maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
             } else {
-                Text(
-                    text = stringResource(
-                        if (playbackState.isCurrentTrackOnline) {
-                            R.string.now_playing_preview_label
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (playbackState.isPlaying) SideBColors.Accent else SideBColors.TextMuted
+                            )
+                    )
+                    Text(
+                        text = stringResource(
+                            if (playbackState.isCurrentTrackOnline) {
+                                R.string.now_playing_preview_label
+                            } else {
+                                R.string.now_playing_label
+                            }
+                        ),
+                        style = SideBTextStyles.monoBadge,
+                        color = if (playbackState.isCurrentTrackOnline) {
+                            SideBColors.Accent
                         } else {
-                            R.string.now_playing_label
-                        }
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (playbackState.isCurrentTrackOnline) {
-                        SideBColors.Accent
-                    } else {
-                        SideBColors.TextSecondary
-                    },
-                    maxLines = 1
-                )
+                            SideBColors.TextSecondary
+                        },
+                        maxLines = 1
+                    )
+                }
             }
 
             val albumLabel = playbackState.currentAlbum
@@ -681,16 +687,15 @@ private fun NowPlayingTopBar(
                     onToggleMoreMenu(true)
                 },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(SideBColors.SurfaceCard.copy(alpha = 0.72f))
-                    .border(1.dp, SideBColors.Outline.copy(alpha = 0.8f), CircleShape)
             ) {
                 Icon(
                     imageVector = SideBIcons.MoreVert,
                     contentDescription = "Дополнительные действия",
                     tint = SideBColors.TextPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
@@ -698,7 +703,7 @@ private fun NowPlayingTopBar(
                 expanded = showMoreMenu,
                 onDismissRequest = { onToggleMoreMenu(false) },
                 containerColor = SideBColors.SurfaceElevated,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(14.dp)
             ) {
                 if (!playbackState.isCurrentTrackOnline && !playbackState.currentTrackKey.isNullOrBlank()) {
                     DropdownMenuItem(
@@ -800,17 +805,17 @@ private fun NowPlayingArtworkCard(
     size: Dp
 ) {
     val cardBorderColor = if (hasDynamicAccent || showVisualizer) {
-        SideBColors.Accent.copy(alpha = 0.35f)
+        SideBColors.Accent.copy(alpha = 0.32f)
     } else {
-        SideBColors.Outline.copy(alpha = 0.9f)
+        SideBColors.Outline.copy(alpha = 0.75f)
     }
     val artworkAlpha by animateFloatAsState(
-        targetValue = if (showVisualizer) 0.22f else 1f,
+        targetValue = if (showVisualizer) 0.16f else 1f,
         animationSpec = tween(durationMillis = 260),
         label = "artwork_visualizer_alpha"
     )
     val breathingScale by animateFloatAsState(
-        targetValue = if (playbackState.isPlaying) 1.0f else 0.93f,
+        targetValue = if (playbackState.isPlaying) 1.0f else 0.94f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -818,11 +823,11 @@ private fun NowPlayingArtworkCard(
         label = "artwork_breathing_scale"
     )
     val cardElevation by animateDpAsState(
-        targetValue = if (playbackState.isPlaying) 18.dp else 4.dp,
+        targetValue = if (playbackState.isPlaying) 20.dp else 4.dp,
         animationSpec = tween(durationMillis = 360),
         label = "artwork_elevation"
     )
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(18.dp)
 
     Box(
         modifier = Modifier
@@ -834,12 +839,12 @@ private fun NowPlayingArtworkCard(
             .shadow(
                 elevation = cardElevation,
                 shape = cardShape,
-                ambientColor = SideBColors.Accent.copy(alpha = 0.25f),
-                spotColor = Color.Black.copy(alpha = 0.65f)
+                ambientColor = SideBColors.Accent.copy(alpha = 0.22f),
+                spotColor = Color.Black.copy(alpha = 0.72f)
             )
             .clip(cardShape)
             .background(SideBColors.SurfaceCard)
-            .border(1.dp, cardBorderColor, cardShape)
+            .border(0.75.dp, cardBorderColor, cardShape)
             .clickable(enabled = hasLoadedArtwork, onClick = onToggleVisualizer),
         contentAlignment = Alignment.Center
     ) {
@@ -867,7 +872,7 @@ private fun NowPlayingArtworkCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SideBColors.SurfaceCard.copy(alpha = if (hasLoadedArtwork) 0.58f else 0f))
+                    .background(SideBColors.SurfaceRecessed.copy(alpha = if (hasLoadedArtwork) 0.72f else 0.35f))
             ) {
                 SpectrumBarsVisualizer(
                     targetBars = visualizerBars,
@@ -882,17 +887,17 @@ private fun NowPlayingArtworkCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(12.dp)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(SideBColors.Background.copy(alpha = 0.68f))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SideBColors.Background.copy(alpha = 0.74f))
                     .border(
-                        1.dp,
+                        0.75.dp,
                         if (showVisualizer) {
                             SideBColors.Accent.copy(alpha = 0.55f)
                         } else {
-                            SideBColors.Outline.copy(alpha = 0.75f)
+                            SideBColors.Outline.copy(alpha = 0.7f)
                         },
-                        CircleShape
+                        RoundedCornerShape(10.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -906,7 +911,7 @@ private fun NowPlayingArtworkCard(
                         }
                     ),
                     tint = if (showVisualizer) SideBColors.Accent else SideBColors.TextPrimary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -945,6 +950,8 @@ private fun NowPlayingControlsBlock(
 
     val sleepActive = playbackState.sleepTimer.isActive
     val speedModified = abs(playbackState.audioSettings.playbackSpeed - 1.0f) >= 0.01f
+    val eqActive = playbackState.audioSettings.equalizerEnabled &&
+        playbackState.equalizerHardwareInfo.isSupported
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -973,7 +980,7 @@ private fun NowPlayingControlsBlock(
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -992,19 +999,10 @@ private fun NowPlayingControlsBlock(
                         },
                         enabled = !isDownloading,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(
                                 if (isDownloaded || isDownloading) SideBColors.AccentDim else SideBColors.SurfaceCard
-                            )
-                            .border(
-                                1.dp,
-                                if (isDownloaded || isDownloading) {
-                                    SideBColors.Accent.copy(alpha = 0.45f)
-                                } else {
-                                    SideBColors.Outline
-                                },
-                                CircleShape
                             )
                     ) {
                         when (state) {
@@ -1015,13 +1013,13 @@ private fun NowPlayingControlsBlock(
                                         color = SideBColors.Accent,
                                         trackColor = SideBColors.Outline,
                                         strokeWidth = 2.2.dp,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 } else {
                                     CircularProgressIndicator(
                                         color = SideBColors.Accent,
                                         strokeWidth = 2.2.dp,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -1030,7 +1028,7 @@ private fun NowPlayingControlsBlock(
                                     imageVector = SideBIcons.Check,
                                     contentDescription = stringResource(R.string.online_downloaded_badge),
                                     tint = SideBColors.Accent,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                             else -> {
@@ -1038,7 +1036,7 @@ private fun NowPlayingControlsBlock(
                                     imageVector = SideBIcons.Download,
                                     contentDescription = stringResource(R.string.online_action_download),
                                     tint = SideBColors.Accent,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -1051,26 +1049,17 @@ private fun NowPlayingControlsBlock(
                         onToggleFavorite()
                     },
                     modifier = Modifier
-                        .size(if (playbackState.isCurrentTrackOnline) 44.dp else 48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(
                             if (isFavorite) SideBColors.AccentDim else SideBColors.SurfaceCard
-                        )
-                        .border(
-                            1.dp,
-                            if (isFavorite) {
-                                SideBColors.Accent.copy(alpha = 0.45f)
-                            } else {
-                                SideBColors.Outline
-                            },
-                            CircleShape
                         )
                 ) {
                     Icon(
                         imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
                         contentDescription = if (isFavorite) "Убрать из избранного" else "В избранное",
                         tint = if (isFavorite) SideBColors.Accent else SideBColors.TextSecondary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -1089,18 +1078,18 @@ private fun NowPlayingControlsBlock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = formatDuration(displayedPositionMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextSecondary
+                    style = SideBTextStyles.monoTime,
+                    color = if (isScrubbing) SideBColors.Accent else SideBColors.TextSecondary
                 )
                 Text(
                     text = formatDuration(playbackState.durationMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextSecondary
+                    style = SideBTextStyles.monoTime,
+                    color = SideBColors.TextMuted
                 )
             }
         }
@@ -1112,24 +1101,15 @@ private fun NowPlayingControlsBlock(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            TransportToggleIcon(
+                icon = SideBIcons.Shuffle,
+                contentDescription = stringResource(R.string.action_shuffle),
+                active = playbackState.shuffleEnabled,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggleShuffle()
-                },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = SideBIcons.Shuffle,
-                    contentDescription = stringResource(R.string.action_shuffle),
-                    tint = if (playbackState.shuffleEnabled) {
-                        SideBColors.Accent
-                    } else {
-                        SideBColors.TextMuted
-                    },
-                    modifier = Modifier.size(23.dp)
-                )
-            }
+                }
+            )
 
             IconButton(
                 onClick = {
@@ -1154,6 +1134,12 @@ private fun NowPlayingControlsBlock(
             Box(
                 modifier = Modifier
                     .size(playButtonSize)
+                    .shadow(
+                        elevation = if (playbackState.isPlaying) 14.dp else 4.dp,
+                        shape = CircleShape,
+                        ambientColor = SideBColors.Accent.copy(alpha = 0.45f),
+                        spotColor = SideBColors.Accent.copy(alpha = 0.35f)
+                    )
                     .clip(CircleShape)
                     .background(SideBColors.Accent)
                     .clickable {
@@ -1170,7 +1156,7 @@ private fun NowPlayingControlsBlock(
                     },
                     contentDescription = if (playbackState.isPlaying) "Пауза" else "Воспроизвести",
                     tint = SideBColors.OnAccent,
-                    modifier = Modifier.size(if (compact) 32.dp else 36.dp)
+                    modifier = Modifier.size(if (compact) 31.dp else 35.dp)
                 )
             }
 
@@ -1201,162 +1187,125 @@ private fun NowPlayingControlsBlock(
             }
             val repeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
 
-            IconButton(
+            TransportToggleIcon(
+                icon = repeatIcon,
+                contentDescription = "Режим повтора",
+                active = repeatActive,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onCycleRepeat()
-                },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = repeatIcon,
-                    contentDescription = "Режим повтора",
-                    tint = if (repeatActive) SideBColors.Accent else SideBColors.TextMuted,
-                    modifier = Modifier.size(23.dp)
-                )
-            }
+                }
+            )
         }
 
-        val eqActive = playbackState.audioSettings.equalizerEnabled &&
-            playbackState.equalizerHardwareInfo.isSupported
+        // Unified recessed Analog Studio utility deck
+        val queueTitle = stringResource(R.string.queue_title)
+        val queueLabel = if (playbackState.currentIndex >= 0 && playbackState.queueSize > 0) {
+            "${playbackState.currentIndex + 1}/${playbackState.queueSize}"
+        } else {
+            queueTitle
+        }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 2.dp, bottom = if (compact) 2.dp else 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(top = 2.dp, bottom = if (compact) 2.dp else 6.dp)
+                .height(46.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SideBColors.SurfaceCard.copy(alpha = 0.92f))
+                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (sleepActive) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
-                    )
-                    .border(
-                        0.75.dp,
-                        if (sleepActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenSleepTimer()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = SideBIcons.Bedtime,
-                    contentDescription = stringResource(R.string.sleep_timer_title),
-                    tint = if (sleepActive) SideBColors.Accent else SideBColors.TextSecondary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
+            DeckUtilityIconButton(
+                icon = SideBIcons.Bedtime,
+                contentDescription = stringResource(R.string.sleep_timer_title),
+                active = sleepActive,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenSleepTimer()
+                },
+                modifier = Modifier.weight(1f)
+            )
+
+            DeckUtilityDivider()
 
             Box(
                 modifier = Modifier
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (speedModified) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
-                    )
-                    .border(
-                        0.75.dp,
-                        if (speedModified) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
-                        RoundedCornerShape(14.dp)
-                    )
+                    .weight(1.1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenAudioSettings()
-                    }
-                    .padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = formatPlaybackSpeed(playbackState.audioSettings.playbackSpeed),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (speedModified) SideBColors.Accent else SideBColors.TextPrimary,
-                    maxLines = 1
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (eqActive) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
-                    )
-                    .border(
-                        0.75.dp,
-                        if (eqActive) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenEqualizer()
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = SideBIcons.Equalizer,
-                    contentDescription = stringResource(R.string.equalizer_title),
-                    tint = if (eqActive) SideBColors.Accent else SideBColors.TextSecondary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-
-            if (canToggleVisualizer) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (showVisualizer) SideBColors.AccentDim else SideBColors.SurfaceCard.copy(alpha = 0.85f)
-                        )
-                        .border(
-                            0.75.dp,
-                            if (showVisualizer) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline.copy(alpha = 0.8f),
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable(onClick = onToggleVisualizer),
-                    contentAlignment = Alignment.Center
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = if (showVisualizer) SideBIcons.Album else SideBIcons.GraphicEq,
-                        contentDescription = stringResource(
-                            if (showVisualizer) {
-                                R.string.visualizer_show_artwork
-                            } else {
-                                R.string.visualizer_show_spectrum
-                            }
-                        ),
-                        tint = if (showVisualizer) SideBColors.Accent else SideBColors.TextSecondary,
-                        modifier = Modifier.size(19.dp)
+                    Text(
+                        text = formatPlaybackSpeed(playbackState.audioSettings.playbackSpeed),
+                        style = SideBTextStyles.monoTime,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (speedModified) SideBColors.Accent else SideBColors.TextPrimary,
+                        maxLines = 1
                     )
+                    if (speedModified) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(SideBColors.Accent)
+                        )
+                    }
                 }
             }
 
-            val queueTitle = stringResource(R.string.queue_title)
-            val queueLabel = if (playbackState.currentIndex >= 0 && playbackState.queueSize > 0) {
-                "${playbackState.currentIndex + 1}/${playbackState.queueSize}"
-            } else {
-                queueTitle
+            DeckUtilityDivider()
+
+            DeckUtilityIconButton(
+                icon = SideBIcons.Equalizer,
+                contentDescription = stringResource(R.string.equalizer_title),
+                active = eqActive,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenEqualizer()
+                },
+                modifier = Modifier.weight(1f)
+            )
+
+            if (canToggleVisualizer) {
+                DeckUtilityDivider()
+                DeckUtilityIconButton(
+                    icon = if (showVisualizer) SideBIcons.Album else SideBIcons.GraphicEq,
+                    contentDescription = stringResource(
+                        if (showVisualizer) {
+                            R.string.visualizer_show_artwork
+                        } else {
+                            R.string.visualizer_show_spectrum
+                        }
+                    ),
+                    active = showVisualizer,
+                    onClick = onToggleVisualizer,
+                    modifier = Modifier.weight(1f)
+                )
             }
+
+            DeckUtilityDivider()
 
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(SideBColors.SurfaceCard.copy(alpha = 0.85f))
-                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                    .weight(1.45f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenQueue()
                     }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -1364,12 +1313,12 @@ private fun NowPlayingControlsBlock(
                     imageVector = SideBIcons.QueueMusic,
                     contentDescription = queueTitle,
                     tint = SideBColors.Accent,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = queueLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = SideBTextStyles.monoTime,
                     fontWeight = FontWeight.SemiBold,
                     color = SideBColors.TextPrimary,
                     maxLines = 1,
@@ -1378,6 +1327,81 @@ private fun NowPlayingControlsBlock(
             }
         }
     }
+}
+
+@Composable
+private fun TransportToggleIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) SideBColors.Accent else SideBColors.TextMuted,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(if (active) SideBColors.Accent else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun DeckUtilityIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) SideBColors.Accent else SideBColors.TextSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        if (active) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(SideBColors.Accent)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeckUtilityDivider() {
+    Box(
+        modifier = Modifier
+            .width(0.75.dp)
+            .height(20.dp)
+            .background(SideBColors.Outline.copy(alpha = 0.6f))
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1392,13 +1416,18 @@ private fun SideBSeekSlider(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val clampedValue = value.coerceIn(0f, 1f)
-    val thumbSize by animateDpAsState(
-        targetValue = if (isScrubbing) 16.dp else 10.dp,
+    val thumbWidth by animateDpAsState(
+        targetValue = if (isScrubbing) 6.dp else 4.dp,
         animationSpec = tween(durationMillis = 150),
-        label = "seek_thumb_size"
+        label = "seek_thumb_width"
+    )
+    val thumbHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 20.dp else 14.dp,
+        animationSpec = tween(durationMillis = 150),
+        label = "seek_thumb_height"
     )
     val trackHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 6.dp else 3.dp,
+        targetValue = if (isScrubbing) 5.dp else 3.dp,
         animationSpec = tween(durationMillis = 150),
         label = "seek_track_height"
     )
@@ -1418,8 +1447,9 @@ private fun SideBSeekSlider(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(thumbSize)
-                        .clip(CircleShape)
+                        .width(thumbWidth)
+                        .height(thumbHeight)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(activeColor)
                 )
             }
@@ -1430,14 +1460,14 @@ private fun SideBSeekSlider(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(trackHeight)
-                    .clip(CircleShape)
-                    .background(SideBColors.Outline.copy(alpha = 0.75f))
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(SideBColors.Outline.copy(alpha = 0.72f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
                         .fillMaxHeight()
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(2.dp))
                         .background(activeColor)
                 )
             }
@@ -1451,7 +1481,7 @@ private fun AmbientArtworkBackdrop(
     imageLoader: ImageLoader,
     hasDynamicAccent: Boolean
 ) {
-    val glowAlpha = if (hasDynamicAccent) 0.24f else 0.12f
+    val glowAlpha = if (hasDynamicAccent) 0.20f else 0.11f
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -1461,10 +1491,10 @@ private fun AmbientArtworkBackdrop(
                     Brush.radialGradient(
                         colors = listOf(
                             SideBColors.Accent.copy(alpha = glowAlpha),
-                            SideBColors.SurfaceElevated.copy(alpha = 0.22f),
+                            SideBColors.SurfaceElevated.copy(alpha = 0.18f),
                             Color.Transparent
                         ),
-                        radius = 980f
+                        radius = 960f
                     )
                 )
         )
@@ -1495,8 +1525,8 @@ private fun AmbientArtworkBackdrop(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0.26f)
-                            .blur(radius = 82.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                            .alpha(0.20f)
+                            .blur(radius = 86.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                     )
                 }
             }
@@ -1508,9 +1538,9 @@ private fun AmbientArtworkBackdrop(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to SideBColors.Background.copy(alpha = 0.52f),
-                            0.42f to SideBColors.Background.copy(alpha = 0.76f),
-                            0.74f to SideBColors.Background.copy(alpha = 0.95f),
+                            0.0f to SideBColors.Background.copy(alpha = 0.56f),
+                            0.42f to SideBColors.Background.copy(alpha = 0.80f),
+                            0.74f to SideBColors.Background.copy(alpha = 0.96f),
                             1.0f to SideBColors.Background
                         )
                     )
