@@ -63,7 +63,7 @@ data class OnlineTrack(
         return Track(
             id = -id,
             stableKey = stableKey,
-            displayName = HitmosRepository.buildTrackFileName(this),
+            displayName = TrackDownloader.buildTrackFileName(this),
             title = title,
             artist = artist,
             album = "Избранное",
@@ -98,26 +98,6 @@ fun Track.toOnlineTrackOrNull(): OnlineTrack? {
         source = onlineSource ?: OnlineTrackSource.HITMOS,
         addedAtSec = dateAddedSec
     )
-}
-
-private val MATCH_NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{Nd}]+")
-private val MATCH_MULTI_SPACE_REGEX = Regex("\\s+")
-
-fun normalizeTrackMatchKey(artist: String, title: String): String {
-    val cleanArtist = artist
-        .lowercase(Locale.ROOT)
-        .replace('ё', 'е')
-        .replace(MATCH_NON_ALNUM_REGEX, " ")
-        .replace(MATCH_MULTI_SPACE_REGEX, " ")
-        .trim()
-    val cleanTitle = title
-        .lowercase(Locale.ROOT)
-        .replace('ё', 'е')
-        .replace(MATCH_NON_ALNUM_REGEX, " ")
-        .replace(MATCH_MULTI_SPACE_REGEX, " ")
-        .trim()
-    if (cleanArtist.isEmpty() && cleanTitle.isEmpty()) return ""
-    return "$cleanArtist|$cleanTitle"
 }
 
 data class AudioFolder(
@@ -202,28 +182,4 @@ fun formatFileSize(sizeBytes: Long): String {
         kb >= 1.0 -> String.format(Locale.ROOT, "%.0f КБ", kb)
         else -> "$sizeBytes Б"
     }
-}
-
-fun pluralizeTracks(count: Int): String {
-    val mod100 = count % 100
-    val mod10 = count % 10
-    val word = when {
-        mod100 in 11..14 -> "треков"
-        mod10 == 1 -> "трек"
-        mod10 in 2..4 -> "трека"
-        else -> "треков"
-    }
-    return "$count $word"
-}
-
-fun pluralizeFolders(count: Int): String {
-    val mod100 = count % 100
-    val mod10 = count % 10
-    val word = when {
-        mod100 in 11..14 -> "папок"
-        mod10 == 1 -> "папка"
-        mod10 in 2..4 -> "папки"
-        else -> "папок"
-    }
-    return "$count $word"
 }

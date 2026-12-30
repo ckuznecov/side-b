@@ -8,8 +8,7 @@ import app.sideb.player.R
 import app.sideb.player.data.AppUpdateCheckResult
 import app.sideb.player.data.AppUpdateDownloadResult
 import app.sideb.player.data.AppUpdateInfo
-import app.sideb.player.data.AppUpdateManager
-import app.sideb.player.data.PreferencesRepository
+import app.sideb.player.sideBApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,8 +43,8 @@ data class AppUpdateUiState(
 
 class AppUpdateViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val manager = AppUpdateManager(application)
-    private val preferences = PreferencesRepository(application)
+    private val manager = application.sideBApp.appUpdateManager
+    private val preferences = application.sideBApp.preferencesRepository
 
     private val installedVersion = manager.getInstalledVersion()
 

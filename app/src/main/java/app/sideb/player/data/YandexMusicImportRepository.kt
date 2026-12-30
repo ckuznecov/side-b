@@ -5,22 +5,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 
 data class ImportedTrackEntry(
     val id: String,
@@ -115,7 +111,7 @@ class YandexMusicImportRepository {
 
     private suspend fun fetchPlaylistJson(apiUrl: String): YandexPlaylistLoadResult {
         val request = buildApiGetRequest(apiUrl)
-        executeWithDohFallback(request).use { response ->
+        SideBNetwork.executeWithDohFallback(request, client).use { response ->
             if (response.code == 401 || response.code == 403 || response.code == 451) {
                 return YandexPlaylistLoadResult.Error(
                     "Плейлист недоступен. Откройте доступ к нему в Яндекс Музыке и отключите зарубежный VPN."
@@ -197,7 +193,7 @@ class YandexMusicImportRepository {
 
     private suspend fun fetchAlbumJson(apiUrl: String): YandexPlaylistLoadResult {
         val request = buildApiGetRequest(apiUrl)
-        executeWithDohFallback(request).use { response ->
+        SideBNetwork.executeWithDohFallback(request, client).use { response ->
             if (response.code == 401 || response.code == 403 || response.code == 451) {
                 return YandexPlaylistLoadResult.Error(
                     "Альбом недоступен в текущем регионе. Попробуйте отключить зарубежный VPN."
@@ -258,13 +254,13 @@ class YandexMusicImportRepository {
             val request = Request.Builder()
                 .url("$API_BASE/tracks")
                 .post(formBody)
-                .header("User-Agent", HitmosRepository.USER_AGENT)
+                .header("User-Agent", SideBNetwork.USER_AGENT)
                 .header("Accept", "application/json")
                 .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.7")
                 .build()
 
             runCatching {
-                executeWithDohFallback(request).use { response ->
+                SideBNetwork.executeWithDohFallback(request, client).use { response ->
                     if (!response.isSuccessful) return@use
                     val body = response.body?.string().orEmpty()
                     if (body.isBlank()) return@use
@@ -355,10 +351,10 @@ class YandexMusicImportRepository {
         return runCatching {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", HitmosRepository.USER_AGENT)
+                .header("User-Agent", SideBNetwork.USER_AGENT)
                 .header("Accept", "text/html,*/*;q=0.5")
                 .build()
-            executeWithDohFallback(request).use { response ->
+            SideBNetwork.executeWithDohFallback(request, client).use { response ->
                 response.request.url.toString()
             }
         }.getOrNull()
@@ -367,44 +363,10 @@ class YandexMusicImportRepository {
     private fun buildApiGetRequest(url: String): Request {
         return Request.Builder()
             .url(url)
-            .header("User-Agent", HitmosRepository.USER_AGENT)
+            .header("User-Agent", SideBNetwork.USER_AGENT)
             .header("Accept", "application/json")
             .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.7")
             .build()
-    }
-
-    private suspend fun executeWithDohFallback(request: Request): Response {
-        var activeCall: Call? = null
-        try {
-            currentCoroutineContext().ensureActive()
-            val firstCall = client.newCall(request)
-            activeCall = firstCall
-            return firstCall.execute()
-        } catch (e: CancellationException) {
-            activeCall?.cancel()
-            throw e
-        } catch (firstError: IOException) {
-            val shouldTryDoh = firstError is SocketTimeoutException ||
-                firstError is UnknownHostException ||
-                firstError is ConnectException ||
-                firstError is SSLException
-            if (!shouldTryDoh) throw firstError
-
-            currentCoroutineContext().ensureActive()
-            if (!SideBNetwork.tryRefreshDohForHost(request.url.host)) {
-                throw firstError
-            }
-
-            currentCoroutineContext().ensureActive()
-            val retryCall = client.newCall(request)
-            activeCall = retryCall
-            return try {
-                retryCall.execute()
-            } catch (e: CancellationException) {
-                retryCall.cancel()
-                throw e
-            }
-        }
     }
 
     internal fun extractUrlFromInput(rawInput: String): String? {

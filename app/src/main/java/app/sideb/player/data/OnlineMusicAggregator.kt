@@ -7,7 +7,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import kotlin.math.abs
 
 sealed interface OnlineAggregatedSearchResult {
@@ -17,8 +16,9 @@ sealed interface OnlineAggregatedSearchResult {
 
 class OnlineMusicAggregator(context: Context) {
 
-    private val hitmosRepository = HitmosRepository(context.applicationContext)
-    private val zvykiRepository = ZvykiRepository(hitmosRepository)
+    private val hitmosRepository = HitmosRepository()
+    private val zvykiRepository = ZvykiRepository()
+    private val trackDownloader = TrackDownloader(context.applicationContext)
 
     suspend fun searchTracks(
         query: String,
@@ -29,15 +29,15 @@ class OnlineMusicAggregator(context: Context) {
             return@supervisorScope OnlineAggregatedSearchResult.Success(emptyList())
         }
 
-        val hitmosDeferred: Deferred<HitmosSearchResult> = async {
+        val hitmosDeferred: Deferred<OnlineSearchResult> = async {
             hitmosRepository.searchTracks(cleanQuery, hitmosBaseUrl)
         }
-        val zvykiDeferred: Deferred<HitmosSearchResult> = async {
+        val zvykiDeferred: Deferred<OnlineSearchResult> = async {
             zvykiRepository.searchTracks(cleanQuery)
         }
 
         try {
-            val firstPair = select<Pair<OnlineTrackSource, HitmosSearchResult>> {
+            val firstPair = select<Pair<OnlineTrackSource, OnlineSearchResult>> {
                 hitmosDeferred.onAwait { OnlineTrackSource.HITMOS to it }
                 zvykiDeferred.onAwait { OnlineTrackSource.ZVYKI to it }
             }
@@ -54,11 +54,11 @@ class OnlineMusicAggregator(context: Context) {
             }
 
             val firstResult = firstPair.second
-            val firstHasTracks = firstResult is HitmosSearchResult.Success && firstResult.tracks.isNotEmpty()
+            val firstHasTracks = firstResult is OnlineSearchResult.Success && firstResult.tracks.isNotEmpty()
 
             // Если один источник уже вернул треки, ждём второй не дольше 1.5 сек,
             // чтобы заблокированный провайдером источник не тормозил выдачу.
-            val secondResult: HitmosSearchResult? = if (firstHasTracks) {
+            val secondResult: OnlineSearchResult? = if (firstHasTracks) {
                 withTimeoutOrNull(SECOND_SOURCE_GRACE_MS) {
                     secondDeferred.await()
                 }
@@ -73,27 +73,27 @@ class OnlineMusicAggregator(context: Context) {
             val hitmosResult = if (firstPair.first == OnlineTrackSource.HITMOS) firstResult else secondResult
             val zvykiResult = if (firstPair.first == OnlineTrackSource.ZVYKI) firstResult else secondResult
 
-            val hitmosTracks = (hitmosResult as? HitmosSearchResult.Success)?.tracks.orEmpty()
-            val zvykiTracks = (zvykiResult as? HitmosSearchResult.Success)?.tracks.orEmpty()
+            val hitmosTracks = (hitmosResult as? OnlineSearchResult.Success)?.tracks.orEmpty()
+            val zvykiTracks = (zvykiResult as? OnlineSearchResult.Success)?.tracks.orEmpty()
             val merged = mergeTracks(hitmosTracks, zvykiTracks)
 
             if (merged.isNotEmpty()) {
                 return@supervisorScope OnlineAggregatedSearchResult.Success(merged)
             }
 
-            val anySucceeded = hitmosResult is HitmosSearchResult.Success ||
-                zvykiResult is HitmosSearchResult.Success
+            val anySucceeded = hitmosResult is OnlineSearchResult.Success ||
+                zvykiResult is OnlineSearchResult.Success
             if (anySucceeded) {
                 return@supervisorScope OnlineAggregatedSearchResult.Success(emptyList())
             }
 
-            val anyGeoBlocked = hitmosResult is HitmosSearchResult.GeoBlocked ||
-                zvykiResult is HitmosSearchResult.GeoBlocked
+            val anyGeoBlocked = hitmosResult is OnlineSearchResult.GeoBlocked ||
+                zvykiResult is OnlineSearchResult.GeoBlocked
             val message = if (anyGeoBlocked) {
                 "Не удалось загрузить результаты. Проверьте интернет-соединение или настройки VPN."
             } else {
-                (hitmosResult as? HitmosSearchResult.Error)?.message
-                    ?: (zvykiResult as? HitmosSearchResult.Error)?.message
+                (hitmosResult as? OnlineSearchResult.Error)?.message
+                    ?: (zvykiResult as? OnlineSearchResult.Error)?.message
                     ?: "Не удалось выполнить поиск. Проверьте подключение к интернету."
             }
             OnlineAggregatedSearchResult.Error(message)
@@ -161,12 +161,12 @@ class OnlineMusicAggregator(context: Context) {
         track: OnlineTrack,
         hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
         onProgress: (Float) -> Unit
-    ): HitmosDownloadResult {
+    ): TrackDownloadResult {
         val referer = when (track.source) {
             OnlineTrackSource.HITMOS -> PreferencesRepository.normalizeHitmosBaseUrl(hitmosBaseUrl)
             OnlineTrackSource.ZVYKI -> ZvykiRepository.BASE_URL
         }
-        return hitmosRepository.downloadTrack(
+        return trackDownloader.downloadTrack(
             track = track,
             refererBaseUrl = referer,
             onProgress = onProgress
@@ -184,7 +184,7 @@ class OnlineMusicAggregator(context: Context) {
         fun append(list: List<OnlineTrack>) {
             for (track in list) {
                 if (!seenIds.add(track.id)) continue
-                val signature = buildDedupSignature(track)
+                val signature = normalizeTrackMatchKey(track.artist, track.title)
                 if (signature.isNotEmpty() && !seenSignatures.add(signature)) continue
                 result.add(track)
             }
@@ -206,14 +206,14 @@ class OnlineMusicAggregator(context: Context) {
         var bestTrack: OnlineTrack? = null
         var bestScore = Int.MIN_VALUE
 
-        val targetNormTitle = normalizeForDedup(stripBrackets(targetTitle)).ifEmpty { normalizeForDedup(targetTitle) }
-        val targetNormFullTitle = normalizeForDedup(targetTitle)
+        val targetNormTitle = normalizeTrackText(stripBrackets(targetTitle)).ifEmpty { normalizeTrackText(targetTitle) }
+        val targetNormFullTitle = normalizeTrackText(targetTitle)
         val targetTitleTokens = tokenize(targetNormTitle)
         val targetArtists = targetArtist.split(',', '&', ';', '/')
-            .map { normalizeForDedup(it) }
+            .map { normalizeTrackText(it) }
             .filter { it.isNotEmpty() }
         val targetArtistTokens = targetArtists.flatMap { tokenize(it) }.toSet()
-        val targetFullCombined = normalizeForDedup("$targetArtist $targetTitle")
+        val targetFullCombined = normalizeTrackText("$targetArtist $targetTitle")
 
         for (candidate in candidates) {
             val score = scoreCandidate(
@@ -245,9 +245,9 @@ class OnlineMusicAggregator(context: Context) {
         targetFullCombined: String,
         targetDurationSec: Long
     ): Int {
-        val candNormTitle = normalizeForDedup(candidate.title)
-        val candCleanTitle = normalizeForDedup(stripBrackets(candidate.title)).ifEmpty { candNormTitle }
-        val candNormArtist = normalizeForDedup(candidate.artist)
+        val candNormTitle = normalizeTrackText(candidate.title)
+        val candCleanTitle = normalizeTrackText(stripBrackets(candidate.title)).ifEmpty { candNormTitle }
+        val candNormArtist = normalizeTrackText(candidate.artist)
         val candCombined = "$candNormArtist $candNormTitle"
 
         var score = 0
@@ -345,27 +345,10 @@ class OnlineMusicAggregator(context: Context) {
             .toSet()
     }
 
-    private fun buildDedupSignature(track: OnlineTrack): String {
-        val artist = normalizeForDedup(track.artist)
-        val title = normalizeForDedup(track.title)
-        if (artist.isEmpty() && title.isEmpty()) return ""
-        return "$artist|$title"
-    }
-
-    private fun normalizeForDedup(raw: String): String {
-        return raw
-            .lowercase(Locale.ROOT)
-            .replace('ё', 'е')
-            .replace(NON_ALNUM_REGEX, " ")
-            .replace(MULTI_SPACE_REGEX, " ")
-            .trim()
-    }
-
     companion object {
         private const val SECOND_SOURCE_GRACE_MS = 1_500L
         private const val MIN_ACCEPT_SCORE = 46
         private const val STRONG_MATCH_SCORE = 85
-        private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{Nd}]+")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
         private val BRACKETS_REGEX = Regex("[(\\[{][^)\\]}]*[)\\]}]")
         private val UNWANTED_VARIANT_TOKENS = listOf(

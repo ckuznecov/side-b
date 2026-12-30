@@ -21,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 class TrackArtworkKeyer : Keyer<TrackArtwork> {
     override fun key(data: TrackArtwork, options: Options): String {
@@ -63,6 +64,12 @@ object ArtworkDiskCache {
     private const val CACHE_DIR_NAME = "sideb_artwork_cache"
     private const val MAX_CACHE_FILES = 400
     private const val MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024
+    private const val TRIM_EVERY_WRITES = 25
+    private const val STALE_TMP_AGE_MS = 60_000L
+    private const val HEX_CHARS = "0123456789abcdef"
+
+    private val writeCounter = AtomicInteger(0)
+    private val trimLock = Any()
 
     fun loadOrExtractBitmap(
         context: Context,
@@ -91,7 +98,9 @@ object ArtworkDiskCache {
         } ?: return null
 
         writeToDiskCache(cacheFile, extracted)
-        trimCacheIfNeeded(cacheFile.parentFile)
+        if (writeCounter.incrementAndGet() % TRIM_EVERY_WRITES == 0) {
+            trimCacheIfNeeded(cacheFile.parentFile)
+        }
         return extracted
     }
 
@@ -164,25 +173,42 @@ object ArtworkDiskCache {
     }
 
     private fun writeToDiskCache(file: File, bitmap: Bitmap) {
-        runCatching {
-            val tmp = File(file.parentFile, "${file.name}.tmp")
+        val dir = file.parentFile ?: return
+        var tmp: File? = null
+        try {
+            tmp = File.createTempFile("${file.name}.", ".tmp", dir)
             FileOutputStream(tmp).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
             }
             if (!tmp.renameTo(file)) {
                 tmp.delete()
             }
+        } catch (_: Exception) {
+            tmp?.let { runCatching { it.delete() } }
         }
     }
 
     private fun trimCacheIfNeeded(dir: File?) {
         if (dir == null || !dir.exists()) return
-        val files = dir.listFiles() ?: return
-        if (files.size <= MAX_CACHE_FILES) return
-        val sorted = files.sortedBy { it.lastModified() }
-        val toRemove = sorted.size - MAX_CACHE_FILES
-        for (i in 0 until toRemove) {
-            sorted[i].delete()
+        synchronized(trimLock) {
+            val files = dir.listFiles() ?: return
+            val now = System.currentTimeMillis()
+            val jpgFiles = ArrayList<File>(files.size)
+            for (file in files) {
+                if (file.name.endsWith(".tmp")) {
+                    if (now - file.lastModified() > STALE_TMP_AGE_MS) {
+                        runCatching { file.delete() }
+                    }
+                } else {
+                    jpgFiles.add(file)
+                }
+            }
+            if (jpgFiles.size <= MAX_CACHE_FILES) return
+            val sorted = jpgFiles.sortedBy { it.lastModified() }
+            val toRemove = sorted.size - MAX_CACHE_FILES
+            for (i in 0 until toRemove) {
+                runCatching { sorted[i].delete() }
+            }
         }
     }
 
@@ -245,6 +271,4 @@ object ArtworkDiskCache {
             }
         }
     }
-
-    private const val HEX_CHARS = "0123456789abcdef"
 }

@@ -16,8 +16,6 @@ import okhttp3.Response
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 
 class OkHttpMediaDataSource(
     private val client: OkHttpClient,
@@ -39,7 +37,7 @@ class OkHttpMediaDataSource(
         transferInitializing(dataSpec)
 
         val request = buildRequest(dataSpec)
-        val executedResponse = executeWithDohFallback(request)
+        val executedResponse = SideBNetwork.executeWithDohFallbackBlocking(request, client)
         val code = executedResponse.code
 
         if (code == 416 && dataSpec.position > 0L) {
@@ -159,21 +157,6 @@ class OkHttpMediaDataSource(
         }
 
         return builder.build()
-    }
-
-    private fun executeWithDohFallback(request: Request): Response {
-        return try {
-            client.newCall(request).execute()
-        } catch (firstError: IOException) {
-            val shouldTryDoh = firstError is SocketTimeoutException ||
-                firstError is UnknownHostException ||
-                firstError is java.net.ConnectException
-            if (shouldTryDoh && SideBNetwork.tryRefreshDohForHost(request.url.host)) {
-                client.newCall(request).execute()
-            } else {
-                throw firstError
-            }
-        }
     }
 
     private fun skipFully(stream: InputStream, bytesToSkip: Long) {

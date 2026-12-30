@@ -4,11 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.R
-import app.sideb.player.data.HitmosDownloadResult
 import app.sideb.player.data.OnlineAggregatedSearchResult
-import app.sideb.player.data.OnlineMusicAggregator
 import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PreferencesRepository
+import app.sideb.player.data.TrackDownloadResult
+import app.sideb.player.sideBApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,8 +53,8 @@ data class OnlineSearchUiState(
 
 class OnlineSearchViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val preferences = PreferencesRepository(application)
-    private val aggregator = OnlineMusicAggregator(application)
+    private val preferences = application.sideBApp.preferencesRepository
+    private val aggregator = application.sideBApp.onlineMusicAggregator
 
     private val _uiState = MutableStateFlow(OnlineSearchUiState())
     val uiState: StateFlow<OnlineSearchUiState> = _uiState.asStateFlow()
@@ -202,7 +202,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                     }
                 )
                 when (result) {
-                    is HitmosDownloadResult.Success -> {
+                    is TrackDownloadResult.Success -> {
                         preferences.ensureFolderAllowedIfWhitelisted(result.folderPath)
                         updateDownloadState(track.id, OnlineDownloadState.Downloaded)
                         _downloadCompletedEvents.tryEmit(track)
@@ -214,7 +214,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                         )
                     }
 
-                    is HitmosDownloadResult.Error -> {
+                    is TrackDownloadResult.Error -> {
                         updateDownloadState(track.id, OnlineDownloadState.Error(result.message))
                         _messageEvents.tryEmit(result.message)
                     }

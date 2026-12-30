@@ -6,15 +6,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.net.UnknownHostException
@@ -23,7 +20,6 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 
 private data class VkLinkTarget(
     val ownerId: String,
@@ -181,13 +177,13 @@ class VkMusicImportRepository {
     private suspend fun warmupVkCookies(pageUrl: String): String? {
         val request = Request.Builder()
             .url(pageUrl)
-            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("User-Agent", SideBNetwork.DESKTOP_USER_AGENT)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
             .build()
 
         return runCatching {
-            executeWithDohFallback(request).use { response ->
+            SideBNetwork.executeWithDohFallback(request, client).use { response ->
                 val finalHost = response.request.url.host.lowercase(Locale.ROOT)
                 if (finalHost == "vk.ru" || finalHost == "vk.com") {
                     finalHost
@@ -222,7 +218,7 @@ class VkMusicImportRepository {
         val request = Request.Builder()
             .url("https://$host/al_audio.php?act=load_section")
             .post(formBody)
-            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("User-Agent", SideBNetwork.DESKTOP_USER_AGENT)
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", referer)
             .header("Origin", "https://$host")
@@ -230,7 +226,7 @@ class VkMusicImportRepository {
             .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.7")
             .build()
 
-        executeWithDohFallback(request).use { response ->
+        SideBNetwork.executeWithDohFallback(request, client).use { response ->
             if (!response.isSuccessful) return null
             val body = response.body ?: return null
             val rawBytes = body.bytes()
@@ -334,7 +330,10 @@ class VkMusicImportRepository {
         if (raw.isBlank()) return null
         val urls = raw.split(',')
             .map { it.trim() }
-            .filter { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            .filter {
+                it.startsWith("https://", ignoreCase = true) ||
+                    it.startsWith("http://", ignoreCase = true)
+            }
         if (urls.isEmpty()) return null
         return urls.firstOrNull { it.contains("300x300") || it.contains("600x600") }
             ?: urls.first()
@@ -344,47 +343,13 @@ class VkMusicImportRepository {
         return runCatching {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", DESKTOP_USER_AGENT)
+                .header("User-Agent", SideBNetwork.DESKTOP_USER_AGENT)
                 .header("Accept", "text/html,*/*;q=0.5")
                 .build()
-            executeWithDohFallback(request).use { response ->
+            SideBNetwork.executeWithDohFallback(request, client).use { response ->
                 response.request.url.toString()
             }
         }.getOrNull()
-    }
-
-    private suspend fun executeWithDohFallback(request: Request): Response {
-        var activeCall: Call? = null
-        try {
-            currentCoroutineContext().ensureActive()
-            val firstCall = client.newCall(request)
-            activeCall = firstCall
-            return firstCall.execute()
-        } catch (e: CancellationException) {
-            activeCall?.cancel()
-            throw e
-        } catch (firstError: IOException) {
-            val shouldTryDoh = firstError is SocketTimeoutException ||
-                firstError is UnknownHostException ||
-                firstError is ConnectException ||
-                firstError is SSLException
-            if (!shouldTryDoh) throw firstError
-
-            currentCoroutineContext().ensureActive()
-            if (!SideBNetwork.tryRefreshDohForHost(request.url.host)) {
-                throw firstError
-            }
-
-            currentCoroutineContext().ensureActive()
-            val retryCall = client.newCall(request)
-            activeCall = retryCall
-            return try {
-                retryCall.execute()
-            } catch (e: CancellationException) {
-                retryCall.cancel()
-                throw e
-            }
-        }
     }
 
     private fun extractUrlFromInput(rawInput: String): String? {
@@ -441,41 +406,7 @@ class VkMusicImportRepository {
         return null
     }
 
-    private fun decodeHtmlEntities(input: String): String {
-        if (!input.contains('&')) return input
-        val named = input
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#039;", "'")
-            .replace("&#39;", "'")
-            .replace("&apos;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&nbsp;", " ")
-            .replace("&mdash;", "—")
-            .replace("&ndash;", "–")
-
-        if (!named.contains("&#")) return named
-
-        return NUMERIC_ENTITY_REGEX.replace(named) { m ->
-            val hex = m.groupValues[1]
-            val dec = m.groupValues[2]
-            val codePoint = if (hex.isNotEmpty()) {
-                hex.toIntOrNull(16)
-            } else {
-                dec.toIntOrNull(10)
-            }
-            if (codePoint != null && Character.isValidCodePoint(codePoint)) {
-                String(Character.toChars(codePoint))
-            } else {
-                m.value
-            }
-        }
-    }
-
     companion object {
-        private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val MAX_PAGES = 40
         private const val PAGE_DELAY_MS = 160L
         private val WINDOWS_1251: Charset = Charset.forName("windows-1251")
@@ -493,6 +424,5 @@ class VkMusicImportRepository {
             "/audios(-?[0-9]+)(?:[/?#]|$)",
             RegexOption.IGNORE_CASE
         )
-        private val NUMERIC_ENTITY_REGEX = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));")
     }
 }

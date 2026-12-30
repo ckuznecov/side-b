@@ -15,22 +15,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 
 data class InstalledAppVersion(
     val versionCode: Long,
@@ -148,14 +144,14 @@ class AppUpdateManager(
     suspend fun checkForUpdate(): AppUpdateCheckResult = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(UPDATE_MANIFEST_URL)
-            .header("User-Agent", HitmosRepository.USER_AGENT)
+            .header("User-Agent", SideBNetwork.USER_AGENT)
             .header("Accept", "application/json,*/*;q=0.5")
             .header("Cache-Control", "no-cache")
             .header("Pragma", "no-cache")
             .build()
 
         try {
-            executeWithDohFallback(request).use { response ->
+            SideBNetwork.executeWithDohFallback(request, client).use { response ->
                 if (response.code == 404) {
                     return@withContext AppUpdateCheckResult.NotPublishedYet
                 }
@@ -224,14 +220,14 @@ class AppUpdateManager(
 
         val request = Request.Builder()
             .url(info.apkUrl)
-            .header("User-Agent", HitmosRepository.USER_AGENT)
+            .header("User-Agent", SideBNetwork.USER_AGENT)
             .header("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*;q=0.5")
             .header("Accept-Encoding", "identity")
             .build()
 
         var succeeded = false
         try {
-            executeWithDohFallback(request).use { response ->
+            SideBNetwork.executeWithDohFallback(request, client).use { response ->
                 if (!response.isSuccessful) {
                     return@withContext AppUpdateDownloadResult.Error(
                         "Ошибка загрузки обновления (HTTP ${response.code})"
@@ -362,7 +358,8 @@ class AppUpdateManager(
         }
 
         val archiveInfo = runCatching { getArchiveInfoCompat(file.absolutePath) }.getOrNull()
-        if (archiveInfo != null && archiveInfo.packageName != appContext.packageName) {
+            ?: return false
+        if (archiveInfo.packageName != appContext.packageName) {
             return false
         }
 
@@ -408,40 +405,6 @@ class AppUpdateManager(
         } else {
             @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(archivePath, 0)
-        }
-    }
-
-    private suspend fun executeWithDohFallback(request: Request): Response {
-        var activeCall: Call? = null
-        try {
-            currentCoroutineContext().ensureActive()
-            val firstCall = client.newCall(request)
-            activeCall = firstCall
-            return firstCall.execute()
-        } catch (e: CancellationException) {
-            activeCall?.cancel()
-            throw e
-        } catch (firstError: IOException) {
-            val shouldTryDoh = firstError is SocketTimeoutException ||
-                firstError is UnknownHostException ||
-                firstError is ConnectException ||
-                firstError is SSLException
-            if (!shouldTryDoh) throw firstError
-
-            currentCoroutineContext().ensureActive()
-            if (!SideBNetwork.tryRefreshDohForHost(request.url.host)) {
-                throw firstError
-            }
-
-            currentCoroutineContext().ensureActive()
-            val retryCall = client.newCall(request)
-            activeCall = retryCall
-            return try {
-                retryCall.execute()
-            } catch (e: CancellationException) {
-                retryCall.cancel()
-                throw e
-            }
         }
     }
 

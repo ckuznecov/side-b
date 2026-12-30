@@ -1,6 +1,14 @@
 package app.sideb.player.data
 
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Dns
@@ -9,16 +17,31 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
+import java.io.IOException
+import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 object SideBNetwork {
+
+    const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    const val DESKTOP_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     private const val DOH_TTL_MS = 10 * 60 * 1000L
 
@@ -47,17 +70,28 @@ object SideBNetwork {
                     merged[key] = cookie
                 }
             }
-            store[host] = merged.values.toList()
+            if (merged.isEmpty()) {
+                store.remove(host)
+            } else {
+                store[host] = merged.values.toList()
+            }
         }
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
             val host = url.host.lowercase(Locale.ROOT)
             val now = System.currentTimeMillis()
-            val valid = store[host].orEmpty().filter { it.expiresAt >= now && it.matches(url) }
-            if (valid.isEmpty()) {
+            val stored = store[host].orEmpty()
+            if (stored.isEmpty()) return emptyList()
+
+            val alive = stored.filter { it.expiresAt >= now }
+            if (alive.isEmpty()) {
                 store.remove(host)
+                return emptyList()
             }
-            return valid
+            if (alive.size != stored.size) {
+                store[host] = alive
+            }
+            return alive.filter { it.matches(url) }
         }
     }
 
@@ -151,11 +185,53 @@ object SideBNetwork {
             .readTimeout(12, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent", HitmosRepository.USER_AGENT)
+                    .header("User-Agent", USER_AGENT)
                     .build()
                 chain.proceed(request)
             }
             .build()
+    }
+
+    suspend fun executeWithDohFallback(
+        request: Request,
+        httpClient: OkHttpClient = client
+    ): Response {
+        currentCoroutineContext().ensureActive()
+        return try {
+            httpClient.newCall(request).awaitResponse()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (firstError: IOException) {
+            if (!shouldTryDohRetry(firstError)) {
+                throw firstError
+            }
+
+            currentCoroutineContext().ensureActive()
+            val refreshed = withContext(Dispatchers.IO) {
+                tryRefreshDohForHost(request.url.host)
+            }
+            if (!refreshed) {
+                throw firstError
+            }
+
+            currentCoroutineContext().ensureActive()
+            httpClient.newCall(request).awaitResponse()
+        }
+    }
+
+    fun executeWithDohFallbackBlocking(
+        request: Request,
+        httpClient: OkHttpClient = streamingClient
+    ): Response {
+        return try {
+            httpClient.newCall(request).execute()
+        } catch (firstError: IOException) {
+            if (shouldTryDohRetry(firstError) && tryRefreshDohForHost(request.url.host)) {
+                httpClient.newCall(request).execute()
+            } else {
+                throw firstError
+            }
+        }
     }
 
     fun tryRefreshDohForHost(hostname: String): Boolean {
@@ -180,6 +256,47 @@ object SideBNetwork {
         return false
     }
 
+    private suspend fun Call.awaitResponse(): Response {
+        val delivered = AtomicReference<Response?>(null)
+        return try {
+            suspendCancellableCoroutine { continuation ->
+                val settled = AtomicBoolean(false)
+                continuation.invokeOnCancellation {
+                    cancel()
+                    delivered.getAndSet(null)?.let { runCatching { it.close() } }
+                }
+                enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (settled.compareAndSet(false, true) && continuation.isActive) {
+                            continuation.resumeWithException(e)
+                        }
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        if (settled.compareAndSet(false, true) && continuation.isActive) {
+                            delivered.set(response)
+                            continuation.resume(response)
+                        } else {
+                            response.close()
+                        }
+                    }
+                })
+            }.also {
+                delivered.set(null)
+            }
+        } catch (e: CancellationException) {
+            delivered.getAndSet(null)?.let { runCatching { it.close() } }
+            throw e
+        }
+    }
+
+    private fun shouldTryDohRetry(error: IOException): Boolean {
+        return error is SocketTimeoutException ||
+            error is UnknownHostException ||
+            error is ConnectException ||
+            error is SSLException
+    }
+
     private fun queryDohIpv4(endpoint: String, hostname: String): List<InetAddress> {
         return runCatching {
             val url = endpoint.toHttpUrl().newBuilder()
@@ -190,7 +307,7 @@ object SideBNetwork {
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/dns-json")
-                .header("User-Agent", HitmosRepository.USER_AGENT)
+                .header("User-Agent", USER_AGENT)
                 .build()
 
             dohClient.newCall(request).execute().use { response ->

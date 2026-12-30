@@ -9,14 +9,12 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
-class ZvykiRepository(
-    private val hitmosRepository: HitmosRepository
-) {
+class ZvykiRepository {
 
-    suspend fun searchTracks(query: String): HitmosSearchResult = withContext(Dispatchers.IO) {
+    suspend fun searchTracks(query: String): OnlineSearchResult = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.length < 2) {
-            return@withContext HitmosSearchResult.Success(emptyList())
+            return@withContext OnlineSearchResult.Success(emptyList())
         }
 
         val searchUrl = BASE_URL.toHttpUrl().newBuilder()
@@ -26,34 +24,34 @@ class ZvykiRepository(
 
         val request = Request.Builder()
             .url(searchUrl)
-            .header("User-Agent", HitmosRepository.USER_AGENT)
+            .header("User-Agent", SideBNetwork.USER_AGENT)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
             .header("Referer", "$BASE_URL/")
             .build()
 
         try {
-            hitmosRepository.executeWithDohFallback(request).use { response ->
+            SideBNetwork.executeWithDohFallback(request).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (response.code == 403) {
-                    return@withContext HitmosSearchResult.GeoBlocked(BASE_URL)
+                    return@withContext OnlineSearchResult.GeoBlocked(BASE_URL)
                 }
                 if (!response.isSuccessful) {
-                    return@withContext HitmosSearchResult.Error("Сервис временно недоступен.")
+                    return@withContext OnlineSearchResult.Error("Сервис временно недоступен.")
                 }
                 val tracks = parseTracksFromHtml(body)
-                HitmosSearchResult.Success(tracks)
+                OnlineSearchResult.Success(tracks)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: UnknownHostException) {
-            HitmosSearchResult.Error("Нет подключения к сети. Проверьте интернет.")
+            OnlineSearchResult.Error("Нет подключения к сети. Проверьте интернет.")
         } catch (_: SocketTimeoutException) {
-            HitmosSearchResult.Error("Превышено время ожидания ответа.")
+            OnlineSearchResult.Error("Превышено время ожидания ответа.")
         } catch (_: IOException) {
-            HitmosSearchResult.Error("Ошибка сети при выполнении поиска.")
+            OnlineSearchResult.Error("Ошибка сети при выполнении поиска.")
         } catch (_: Exception) {
-            HitmosSearchResult.Error("Не удалось обработать результаты поиска.")
+            OnlineSearchResult.Error("Не удалось обработать результаты поиска.")
         }
     }
 
@@ -161,38 +159,6 @@ class ZvykiRepository(
         return null
     }
 
-    private fun decodeHtmlEntities(input: String): String {
-        if (!input.contains('&')) return input
-        val named = input
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#039;", "'")
-            .replace("&#39;", "'")
-            .replace("&apos;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&nbsp;", " ")
-            .replace("&mdash;", "—")
-            .replace("&ndash;", "–")
-
-        if (!named.contains("&#")) return named
-
-        return NUMERIC_ENTITY_REGEX.replace(named) { m ->
-            val hex = m.groupValues[1]
-            val dec = m.groupValues[2]
-            val codePoint = if (hex.isNotEmpty()) {
-                hex.toIntOrNull(16)
-            } else {
-                dec.toIntOrNull(10)
-            }
-            if (codePoint != null && Character.isValidCodePoint(codePoint)) {
-                String(Character.toChars(codePoint))
-            } else {
-                m.value
-            }
-        }
-    }
-
     companion object {
         const val BASE_URL = "https://zvyki.com"
 
@@ -211,7 +177,6 @@ class ZvykiRepository(
         )
         private val TAG_STRIP_REGEX = Regex("<[^>]+>")
         private val WHITESPACE_REGEX = Regex("\\s+")
-        private val NUMERIC_ENTITY_REGEX = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));")
         private val SEPARATORS = listOf(" - ", " – ", " — ")
     }
 }
