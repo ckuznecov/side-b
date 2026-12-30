@@ -84,10 +84,10 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.library.AddToPlaylistSheet
 import app.sideb.player.ui.library.AppUpdateViewModel
 import app.sideb.player.ui.library.LibraryScreen
+import app.sideb.player.ui.library.LibraryTab
 import app.sideb.player.ui.library.LibraryViewModel
 import app.sideb.player.ui.library.OnlineSearchViewModel
 import app.sideb.player.ui.library.PlaylistNameDialog
-import app.sideb.player.ui.library.LibraryTab
 import app.sideb.player.ui.library.UpdateDialog
 import app.sideb.player.ui.library.YandexImportSheet
 import app.sideb.player.ui.library.YandexImportStage
@@ -143,6 +143,16 @@ private fun SideBApp(
     var nowPlayingCreatePlaylistKey by remember { mutableStateOf<String?>(null) }
     var showNowPlayingEqualizer by rememberSaveable { mutableStateOf(false) }
     var showYandexImportSheet by rememberSaveable { mutableStateOf(false) }
+
+    fun showToast(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
 
     val permissionsToRequest = remember {
         buildList {
@@ -228,13 +238,21 @@ private fun SideBApp(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val granted = hasAudioPermission(context)
-                libraryViewModel.onPermissionStatusChanged(granted)
-                if (granted) {
-                    libraryViewModel.onResumeRescanIfNeeded()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    val granted = hasAudioPermission(context)
+                    libraryViewModel.onPermissionStatusChanged(granted)
+                    if (granted) {
+                        libraryViewModel.onResumeRescanIfNeeded()
+                    }
+                    appUpdateViewModel.onResume(context)
                 }
-                appUpdateViewModel.onResume(context)
+
+                Lifecycle.Event.ON_STOP -> {
+                    playerViewModel.persistPlaybackStateNow()
+                }
+
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -274,23 +292,11 @@ private fun SideBApp(
                     onOpenMostPlayed = libraryViewModel::openMostPlayedPlaylist,
                     onClearRecentHistory = {
                         libraryViewModel.clearRecentHistory()
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_history_cleared),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
+                        showToast(context.getString(R.string.snackbar_history_cleared))
                     },
                     onClearPlayStats = {
                         libraryViewModel.clearPlayStats()
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_stats_cleared),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
+                        showToast(context.getString(R.string.snackbar_stats_cleared))
                     },
                     appVersionName = updateState.installedVersionName,
                     isCheckingUpdate = updateState.isChecking,
@@ -310,39 +316,23 @@ private fun SideBApp(
                     onClosePlaylist = libraryViewModel::closePlaylist,
                     onCreatePlaylist = { name, initialTrackKey ->
                         libraryViewModel.createPlaylist(name, initialTrackKey) { createdName ->
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(
-                                    message = context.getString(R.string.snackbar_playlist_created, createdName),
-                                    duration = SnackbarDuration.Short
-                                )
-                            }
+                            showToast(context.getString(R.string.snackbar_playlist_created, createdName))
                         }
                     },
                     onRenamePlaylist = libraryViewModel::renamePlaylist,
                     onDeletePlaylist = { summary ->
                         libraryViewModel.deletePlaylist(summary.id)
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_playlist_deleted, summary.name),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
+                        showToast(context.getString(R.string.snackbar_playlist_deleted, summary.name))
                     },
                     onToggleTrackInPlaylist = { summary, trackKey ->
                         libraryViewModel.toggleTrackInPlaylist(summary.id, trackKey) { added ->
                             if (added) {
-                                scope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(
-                                        message = context.getString(
-                                            R.string.snackbar_track_added_to_playlist,
-                                            summary.name
-                                        ),
-                                        duration = SnackbarDuration.Short
+                                showToast(
+                                    context.getString(
+                                        R.string.snackbar_track_added_to_playlist,
+                                        summary.name
                                     )
-                                }
+                                )
                             }
                         }
                     },
@@ -381,20 +371,16 @@ private fun SideBApp(
                     onPlayOnlineTracks = playerViewModel::playOnlineTracks,
                     onToggleOnlineFavorite = { onlineTrack ->
                         libraryViewModel.toggleOnlineFavorite(onlineTrack) { added ->
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(
-                                    message = context.getString(
-                                        if (added) {
-                                            R.string.snackbar_added_to_favorites
-                                        } else {
-                                            R.string.snackbar_removed_from_favorites
-                                        },
-                                        onlineTrack.title
-                                    ),
-                                    duration = SnackbarDuration.Short
+                            showToast(
+                                context.getString(
+                                    if (added) {
+                                        R.string.snackbar_added_to_favorites
+                                    } else {
+                                        R.string.snackbar_removed_from_favorites
+                                    },
+                                    onlineTrack.title
                                 )
-                            }
+                            )
                         }
                     },
                     onDownloadOnlineTrack = onlineSearchViewModel::downloadTrack,
@@ -428,23 +414,11 @@ private fun SideBApp(
                     onPlayShuffled = playerViewModel::playShuffled,
                     onPlayNext = { track ->
                         playerViewModel.playNext(track)
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_play_next, track.title),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
+                        showToast(context.getString(R.string.snackbar_play_next, track.title))
                     },
                     onAddToQueueEnd = { track ->
                         playerViewModel.addToQueueEnd(track)
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_added_to_queue_end, track.title),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
+                        showToast(context.getString(R.string.snackbar_added_to_queue_end, track.title))
                     },
                     onTogglePlayPause = playerViewModel::togglePlayPause,
                     onSkipPrevious = playerViewModel::skipToPrevious,
@@ -506,20 +480,16 @@ private fun SideBApp(
                             if (playbackState.isCurrentTrackOnline) {
                                 currentOnlineTrack?.let { onlineTrack ->
                                     libraryViewModel.toggleOnlineFavorite(onlineTrack) { added ->
-                                        scope.launch {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            snackbarHostState.showSnackbar(
-                                                message = context.getString(
-                                                    if (added) {
-                                                        R.string.snackbar_added_to_favorites
-                                                    } else {
-                                                        R.string.snackbar_removed_from_favorites
-                                                    },
-                                                    onlineTrack.title
-                                                ),
-                                                duration = SnackbarDuration.Short
+                                        showToast(
+                                            context.getString(
+                                                if (added) {
+                                                    R.string.snackbar_added_to_favorites
+                                                } else {
+                                                    R.string.snackbar_removed_from_favorites
+                                                },
+                                                onlineTrack.title
                                             )
-                                        }
+                                        )
                                     }
                                 }
                             } else {
@@ -586,16 +556,12 @@ private fun SideBApp(
                         onTogglePlaylist = { summary ->
                             libraryViewModel.toggleTrackInPlaylist(summary.id, targetNowPlaying.first) { added ->
                                 if (added) {
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            message = context.getString(
-                                                R.string.snackbar_track_added_to_playlist,
-                                                summary.name
-                                            ),
-                                            duration = SnackbarDuration.Short
+                                    showToast(
+                                        context.getString(
+                                            R.string.snackbar_track_added_to_playlist,
+                                            summary.name
                                         )
-                                    }
+                                    )
                                 }
                             }
                         },
@@ -615,16 +581,12 @@ private fun SideBApp(
                         onConfirm = { name ->
                             nowPlayingCreatePlaylistKey = null
                             libraryViewModel.createPlaylist(name, createKeyFromPlayer) { createdName ->
-                                scope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(
-                                        message = context.getString(
-                                            R.string.snackbar_playlist_created,
-                                            createdName
-                                        ),
-                                        duration = SnackbarDuration.Short
+                                showToast(
+                                    context.getString(
+                                        R.string.snackbar_playlist_created,
+                                        createdName
                                     )
-                                }
+                                )
                             }
                         },
                         onDismiss = { nowPlayingCreatePlaylistKey = null }

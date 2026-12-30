@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.data.ImportedTrackEntry
-import app.sideb.player.data.OnlineMusicAggregator
 import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
@@ -12,14 +11,17 @@ import app.sideb.player.data.VkMusicImportRepository
 import app.sideb.player.data.YandexMusicImportRepository
 import app.sideb.player.data.YandexPlaylistLoadResult
 import app.sideb.player.data.normalizeTrackMatchKey
+import app.sideb.player.sideBApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class MusicImportSource {
     YANDEX,
@@ -68,13 +70,14 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
 
     private val yandexRepo = YandexMusicImportRepository()
     private val vkRepo = VkMusicImportRepository()
-    private val aggregator = OnlineMusicAggregator(application)
-    private val preferences = PreferencesRepository(application)
+    private val aggregator = application.sideBApp.onlineMusicAggregator
+    private val preferences = application.sideBApp.preferencesRepository
 
     private val _uiState = MutableStateFlow(YandexImportUiState())
     val uiState: StateFlow<YandexImportUiState> = _uiState.asStateFlow()
 
     private var importJob: Job? = null
+
     @Volatile
     private var stopRequested = false
 
@@ -91,7 +94,7 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun onUrlChange(newUrl: String) {
-        val limited = if (newUrl.length <= 512) newUrl else newUrl.take(512)
+        val limited = if (newUrl.length <= MAX_URL_LENGTH) newUrl else newUrl.take(MAX_URL_LENGTH)
         _uiState.update { state ->
             if (state.stage == YandexImportStage.ERROR) {
                 state.copy(urlInput = limited, stage = YandexImportStage.IDLE, errorMessage = null)
@@ -102,7 +105,7 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun onVkUrlChange(newUrl: String) {
-        val limited = if (newUrl.length <= 512) newUrl else newUrl.take(512)
+        val limited = if (newUrl.length <= MAX_URL_LENGTH) newUrl else newUrl.take(MAX_URL_LENGTH)
         _uiState.update { state ->
             if (state.stage == YandexImportStage.ERROR) {
                 state.copy(vkUrlInput = limited, stage = YandexImportStage.IDLE, errorMessage = null)
@@ -117,57 +120,14 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
         favoriteTrackKeys: Set<String>,
         favoriteMatchKeys: Set<String>
     ) {
-        if (importJob?.isActive == true) return
-        val rawUrl = _uiState.value.urlInput.trim()
-        if (rawUrl.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    stage = YandexImportStage.ERROR,
-                    errorMessage = "Вставьте ссылку на плейлист или «Мне нравится» из Яндекс Музыки."
-                )
-            }
-            return
-        }
-
-        stopRequested = false
-        importJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    stage = YandexImportStage.LOADING_PLAYLIST,
-                    playlistTitle = "",
-                    totalTracks = 0,
-                    processedCount = 0,
-                    addedOnlineCount = 0,
-                    addedLocalCount = 0,
-                    alreadyFavoriteCount = 0,
-                    notFoundTracks = emptyList(),
-                    currentTrackLabel = "",
-                    wasStoppedEarly = false,
-                    errorMessage = null
-                )
-            }
-
-            when (val loadResult = yandexRepo.loadPlaylistFromLink(rawUrl)) {
-                is YandexPlaylistLoadResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            stage = YandexImportStage.ERROR,
-                            errorMessage = loadResult.message
-                        )
-                    }
-                }
-
-                is YandexPlaylistLoadResult.Success -> {
-                    matchAndSaveEntries(
-                        playlistTitle = loadResult.payload.title,
-                        tracks = loadResult.payload.tracks,
-                        localTracks = localTracks,
-                        favoriteTrackKeys = favoriteTrackKeys,
-                        favoriteMatchKeys = favoriteMatchKeys
-                    )
-                }
-            }
-        }
+        startLinkImport(
+            rawUrl = _uiState.value.urlInput.trim(),
+            emptyUrlMessage = "Вставьте ссылку на плейлист или «Мне нравится» из Яндекс Музыки.",
+            localTracks = localTracks,
+            favoriteTrackKeys = favoriteTrackKeys,
+            favoriteMatchKeys = favoriteMatchKeys,
+            loader = yandexRepo::loadPlaylistFromLink
+        )
     }
 
     fun startVkImport(
@@ -175,13 +135,30 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
         favoriteTrackKeys: Set<String>,
         favoriteMatchKeys: Set<String>
     ) {
+        startLinkImport(
+            rawUrl = _uiState.value.vkUrlInput.trim(),
+            emptyUrlMessage = "Вставьте ссылку на открытый плейлист VK.",
+            localTracks = localTracks,
+            favoriteTrackKeys = favoriteTrackKeys,
+            favoriteMatchKeys = favoriteMatchKeys,
+            loader = vkRepo::loadPlaylistFromLink
+        )
+    }
+
+    private fun startLinkImport(
+        rawUrl: String,
+        emptyUrlMessage: String,
+        localTracks: List<Track>,
+        favoriteTrackKeys: Set<String>,
+        favoriteMatchKeys: Set<String>,
+        loader: suspend (String) -> YandexPlaylistLoadResult
+    ) {
         if (importJob?.isActive == true) return
-        val rawUrl = _uiState.value.vkUrlInput.trim()
         if (rawUrl.isEmpty()) {
             _uiState.update {
                 it.copy(
                     stage = YandexImportStage.ERROR,
-                    errorMessage = "Вставьте ссылку на открытый плейлист VK."
+                    errorMessage = emptyUrlMessage
                 )
             }
             return
@@ -205,7 +182,7 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
                 )
             }
 
-            when (val loadResult = vkRepo.loadPlaylistFromLink(rawUrl)) {
+            when (val loadResult = loader(rawUrl)) {
                 is YandexPlaylistLoadResult.Error -> {
                     _uiState.update {
                         it.copy(
@@ -225,52 +202,6 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             }
-        }
-    }
-
-    fun startImportFromEntries(
-        playlistTitle: String,
-        tracks: List<ImportedTrackEntry>,
-        localTracks: List<Track>,
-        favoriteTrackKeys: Set<String>,
-        favoriteMatchKeys: Set<String>
-    ) {
-        if (importJob?.isActive == true) return
-        if (tracks.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    stage = YandexImportStage.ERROR,
-                    errorMessage = "Список треков пуст. Откройте «Мою музыку» или плейлист и нажмите «Собрать треки»."
-                )
-            }
-            return
-        }
-
-        stopRequested = false
-        importJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    stage = YandexImportStage.MATCHING,
-                    playlistTitle = playlistTitle.ifBlank { "VK Музыка" },
-                    totalTracks = tracks.size,
-                    processedCount = 0,
-                    addedOnlineCount = 0,
-                    addedLocalCount = 0,
-                    alreadyFavoriteCount = 0,
-                    notFoundTracks = emptyList(),
-                    currentTrackLabel = "",
-                    wasStoppedEarly = false,
-                    errorMessage = null
-                )
-            }
-
-            matchAndSaveEntries(
-                playlistTitle = playlistTitle.ifBlank { "VK Музыка" },
-                tracks = tracks,
-                localTracks = localTracks,
-                favoriteTrackKeys = favoriteTrackKeys,
-                favoriteMatchKeys = favoriteMatchKeys
-            )
         }
     }
 
@@ -412,7 +343,9 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
                 )
             }
         } catch (e: CancellationException) {
-            runCatching { flushPending() }
+            withContext(NonCancellable) {
+                runCatching { flushPending() }
+            }
             throw e
         }
     }
@@ -436,6 +369,7 @@ class YandexImportViewModel(application: Application) : AndroidViewModel(applica
     }
 
     companion object {
+        private const val MAX_URL_LENGTH = 512
         private const val FLUSH_BATCH_SIZE = 10
         private const val SEARCH_THROTTLE_MS = 450L
     }

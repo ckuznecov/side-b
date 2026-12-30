@@ -34,9 +34,8 @@ import androidx.media3.session.SessionResult
 import app.sideb.player.MainActivity
 import app.sideb.player.data.ArtworkDiskCache
 import app.sideb.player.data.AudioSettings
-import app.sideb.player.data.HitmosRepository
 import app.sideb.player.data.SideBNetwork
-import app.sideb.player.data.PreferencesRepository
+import app.sideb.player.sideBApp
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +131,7 @@ class PlaybackService : MediaSessionService() {
     private var gaplessPauseJob: Job? = null
     private var isInternalFadePause = false
     private var isGaplessPauseInProgress = false
+    private var isExpectingInternalGaplessPause = false
 
     private val sessionCallback = object : MediaSession.Callback {
         override fun onConnect(
@@ -230,6 +230,9 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (isGaplessPauseInProgress && !isExpectingInternalGaplessPause) {
+                cancelGaplessPause()
+            }
             if (!playWhenReady &&
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
                 PlaybackRuntimeBridge.sleepTimerState.value.mode == SleepTimerMode.END_OF_TRACK
@@ -240,6 +243,10 @@ class PlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val player = exoPlayer ?: return
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && isGaplessPauseInProgress) {
+                cancelGaplessPause()
+                return
+            }
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                 !currentAudioSettings.gaplessEnabled &&
                 player.playWhenReady &&
@@ -274,6 +281,7 @@ class PlaybackService : MediaSessionService() {
         override fun onPlayerError(error: PlaybackException) {
             val session = mediaSession ?: return
             val player = session.player
+            cancelGaplessPause()
 
             val isAppUiConnected = session.connectedControllers.any { controller ->
                 controller.packageName == packageName
@@ -287,10 +295,10 @@ class PlaybackService : MediaSessionService() {
             val maxSkips = minOf(MAX_CONSECUTIVE_ERRORS, (player.mediaItemCount - 1).coerceAtLeast(0))
             val canSkip = player.mediaItemCount > 1 &&
                 consecutiveBackgroundErrors <= maxSkips &&
-                player.hasNextMediaItem()
+                hasDistinctNextTrack(player)
 
             if (canSkip) {
-                player.seekToNext()
+                advanceToDistinctNextTrack(player)
                 player.prepare()
                 player.play()
             } else {
@@ -326,7 +334,7 @@ class PlaybackService : MediaSessionService() {
 
         val httpDataSourceFactory = OkHttpMediaDataSource.Factory(
             client = SideBNetwork.streamingClient,
-            userAgent = HitmosRepository.USER_AGENT
+            userAgent = SideBNetwork.USER_AGENT
         )
 
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
@@ -361,7 +369,7 @@ class PlaybackService : MediaSessionService() {
             effects.attachToSession(initialSessionId)
         }
 
-        val preferences = PreferencesRepository(applicationContext)
+        val preferences = applicationContext.sideBApp.preferencesRepository
         scope.launch {
             preferences.audioSettingsFlow.collectLatest { settings ->
                 currentAudioSettings = settings
@@ -406,8 +414,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun handleSmoothTogglePlayPause() {
         val player = exoPlayer ?: return
-        gaplessPauseJob?.cancel()
-        isGaplessPauseInProgress = false
+        cancelGaplessPause()
 
         if (player.isPlaying) {
             if (!currentAudioSettings.smoothFadeEnabled) {
@@ -474,9 +481,8 @@ class PlaybackService : MediaSessionService() {
         val player = exoPlayer ?: return
         cancelSleepTimer(restoreVolume = true)
         volumeFadeJob?.cancel()
-        gaplessPauseJob?.cancel()
+        cancelGaplessPause()
         isInternalFadePause = false
-        isGaplessPauseInProgress = false
         consecutiveBackgroundErrors = 0
         PlaybackRuntimeBridge.clearVisualizerBars()
         player.playWhenReady = false
@@ -489,21 +495,60 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun triggerNonGaplessTrackGap(player: ExoPlayer) {
-        gaplessPauseJob?.cancel()
+        cancelGaplessPause()
+        val expectedIndex = player.currentMediaItemIndex
         gaplessPauseJob = serviceScope?.launch {
             isGaplessPauseInProgress = true
             try {
-                player.pause()
+                isExpectingInternalGaplessPause = true
+                try {
+                    player.pause()
+                } finally {
+                    isExpectingInternalGaplessPause = false
+                }
                 delay(NON_GAPLESS_GAP_MS)
-                if (player.mediaItemCount > 0 &&
+                if (isGaplessPauseInProgress &&
+                    player.mediaItemCount > 0 &&
+                    player.currentMediaItemIndex == expectedIndex &&
                     PlaybackRuntimeBridge.sleepTimerState.value.mode != SleepTimerMode.END_OF_TRACK
                 ) {
                     player.volume = computeSleepTimerVolumeMultiplier()
-                    player.play()
+                    isExpectingInternalGaplessPause = true
+                    try {
+                        player.play()
+                    } finally {
+                        isExpectingInternalGaplessPause = false
+                    }
                 }
             } finally {
                 isGaplessPauseInProgress = false
+                isExpectingInternalGaplessPause = false
             }
+        }
+    }
+
+    private fun cancelGaplessPause() {
+        gaplessPauseJob?.cancel()
+        gaplessPauseJob = null
+        isGaplessPauseInProgress = false
+        isExpectingInternalGaplessPause = false
+    }
+
+    private fun hasDistinctNextTrack(player: Player): Boolean {
+        if (!player.hasNextMediaItem()) return false
+        if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+            return player.currentMediaItemIndex < player.mediaItemCount - 1
+        }
+        return true
+    }
+
+    private fun advanceToDistinctNextTrack(player: Player) {
+        if (player.repeatMode == Player.REPEAT_MODE_ONE &&
+            player.currentMediaItemIndex + 1 < player.mediaItemCount
+        ) {
+            player.seekToDefaultPosition(player.currentMediaItemIndex + 1)
+        } else {
+            player.seekToNext()
         }
     }
 
@@ -648,7 +693,7 @@ class PlaybackService : MediaSessionService() {
         PlaybackRuntimeBridge.clearVisualizerBars()
         cancelSleepTimer(restoreVolume = false)
         volumeFadeJob?.cancel()
-        gaplessPauseJob?.cancel()
+        cancelGaplessPause()
         audioEffectsManager?.release()
         audioEffectsManager = null
         PlaybackRuntimeBridge.updateAudioSessionId(0)

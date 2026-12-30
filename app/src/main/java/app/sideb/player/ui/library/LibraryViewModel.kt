@@ -10,14 +10,15 @@ import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.data.AudioFolder
-import app.sideb.player.data.HitmosRepository
 import app.sideb.player.data.MediaStoreScanner
 import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PlaylistSummary
-import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.data.Track
+import app.sideb.player.data.TrackDownloader
 import app.sideb.player.data.TrackSortOption
 import app.sideb.player.data.normalizeTrackMatchKey
+import app.sideb.player.sideBApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -64,7 +65,6 @@ data class LibraryUiState(
     val showShortTracks: Boolean = false,
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
-    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
     val selectedTab: LibraryTab = LibraryTab.TRACKS,
     val isSettingsFoldersOpen: Boolean = false,
@@ -125,19 +125,19 @@ private data class CachedLibraryData(
     val showShortTracks: Boolean = false,
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
-    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
 )
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val preferences = PreferencesRepository(application)
+    private val preferences = application.sideBApp.preferencesRepository
     private val scanner = MediaStoreScanner(application.contentResolver)
 
     private val _scanState = MutableStateFlow(ScanState())
     private val _controlsState = MutableStateFlow(LibraryControlsState())
 
     private var observerRegistered = false
+    private var scanJob: Job? = null
     private var debounceScanJob: Job? = null
     private var lastScanFinishedElapsedMs = 0L
 
@@ -151,14 +151,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val russianCollator: Collator = Collator.getInstance(Locale.forLanguageTag("ru")).apply {
-        strength = Collator.PRIMARY
+    private val russianCollatorLocal: ThreadLocal<Collator> = ThreadLocal.withInitial {
+        Collator.getInstance(Locale.forLanguageTag("ru")).apply {
+            strength = Collator.PRIMARY
+        }
     }
+
+    private fun getRussianCollator(): Collator = russianCollatorLocal.get()!!
 
     private val cachedLibraryFlow = combine(
         _scanState,
         preferences.preferencesFlow
     ) { scan, prefs ->
+        val collator = getRussianCollator()
         val activeTracks = if (prefs.hiddenTrackKeys.isEmpty()) {
             scan.allTracks
         } else {
@@ -173,7 +178,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             activeTracks
         }
 
-        val sortedVisibleTracks = sortTracks(filteredTracks, prefs.sortOption)
+        val sortedVisibleTracks = sortTracks(filteredTracks, prefs.sortOption, collator)
         val visibleFolders = buildSortedFolders(filteredTracks)
 
         // Сопоставляем сохранённые онлайн-избранные с локальными файлами, чтобы при наличии
@@ -202,7 +207,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         prefs.favoriteOnlineTracks.forEach { onlineTrack ->
-            val expectedFile = HitmosRepository.buildTrackFileName(onlineTrack).lowercase(Locale.ROOT)
+            val expectedFile = TrackDownloader.buildTrackFileName(onlineTrack).lowercase(Locale.ROOT)
             val matchKey = normalizeTrackMatchKey(onlineTrack.artist, onlineTrack.title)
             val localMatch = localByFileName[expectedFile]
                 ?: matchKey.takeIf { it.isNotEmpty() }?.let { localByMatchKey[it] }
@@ -221,7 +226,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        val favoriteTracks = sortTracks(combinedFavorites, prefs.sortOption)
+        val favoriteTracks = sortTracks(combinedFavorites, prefs.sortOption, collator)
         val favoriteOnlineTrackIds = prefs.favoriteOnlineTracks.mapTo(HashSet()) { it.id }
         val favoriteMatchKeys = HashSet<String>(favoriteTracks.size)
         favoriteTracks.forEach { track ->
@@ -245,7 +250,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             .mapNotNull { (key, count) -> tracksByKey[key]?.let { it to count } }
             .sortedWith { a, b ->
                 val countCmp = b.second.compareTo(a.second)
-                if (countCmp != 0) countCmp else russianCollator.compare(a.first.title, b.first.title)
+                if (countCmp != 0) countCmp else collator.compare(a.first.title, b.first.title)
             }
             .take(MOST_PLAYED_LIMIT)
             .map { it.first }
@@ -276,7 +281,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             showShortTracks = prefs.showShortTracks,
             amoledMode = prefs.amoledMode,
             dynamicColorsEnabled = prefs.dynamicColorsEnabled,
-            hitmosBaseUrl = prefs.hitmosBaseUrl,
             sortOption = prefs.sortOption
         )
     }.flowOn(Dispatchers.Default)
@@ -357,7 +361,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             showShortTracks = cached.showShortTracks,
             amoledMode = cached.amoledMode,
             dynamicColorsEnabled = cached.dynamicColorsEnabled,
-            hitmosBaseUrl = cached.hitmosBaseUrl,
             sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
             isSettingsFoldersOpen = controls.isSettingsFoldersOpen || validOpenedFolder != null,
@@ -403,10 +406,25 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun rescanLibrary(showPullIndicator: Boolean = false) {
-        val current = _scanState.value
-        if (!current.hasAudioPermission || current.isScanning) return
+        startLibraryScan(
+            showPullIndicator = showPullIndicator,
+            overrideShowShort = null,
+            forceRestart = false
+        )
+    }
 
-        viewModelScope.launch {
+    private fun startLibraryScan(
+        showPullIndicator: Boolean,
+        overrideShowShort: Boolean?,
+        forceRestart: Boolean
+    ) {
+        val current = _scanState.value
+        if (!current.hasAudioPermission) return
+        if (!forceRestart && scanJob?.isActive == true) return
+
+        debounceScanJob?.cancel()
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
             _scanState.update {
                 it.copy(
                     isScanning = true,
@@ -415,7 +433,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             try {
-                val showShort = preferences.readShowShortTracks()
+                val showShort = overrideShowShort ?: preferences.readShowShortTracks()
                 val minDuration = if (showShort) {
                     MediaStoreScanner.SHORT_TRACKS_MIN_DURATION_MS
                 } else {
@@ -432,6 +450,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         scanErrorMessage = null
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: SecurityException) {
                 _scanState.update {
                     it.copy(
@@ -626,19 +646,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setHitmosBaseUrl(url: String, onSaved: ((String) -> Unit)? = null) {
-        viewModelScope.launch {
-            val saved = preferences.setHitmosBaseUrl(url)
-            onSaved?.invoke(saved)
-        }
-    }
-
-    fun resetHitmosBaseUrl() {
-        viewModelScope.launch {
-            preferences.resetHitmosBaseUrl()
-        }
-    }
-
     fun clearRecentHistory() {
         viewModelScope.launch {
             preferences.clearRecentHistory()
@@ -654,33 +661,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun setShowShortTracks(show: Boolean) {
         viewModelScope.launch {
             preferences.setShowShortTracks(show)
-            val minDuration = if (show) {
-                MediaStoreScanner.SHORT_TRACKS_MIN_DURATION_MS
-            } else {
-                MediaStoreScanner.DEFAULT_MIN_DURATION_MS
-            }
-            if (_scanState.value.hasAudioPermission) {
-                _scanState.update { it.copy(isScanning = true, scanErrorMessage = null) }
-                try {
-                    val scanned = scanner.scanAudio(minDurationMs = minDuration)
-                    lastScanFinishedElapsedMs = SystemClock.elapsedRealtime()
-                    _scanState.update {
-                        it.copy(
-                            allTracks = scanned,
-                            isScanning = false,
-                            hasScannedOnce = true
-                        )
-                    }
-                } catch (e: Exception) {
-                    _scanState.update {
-                        it.copy(
-                            isScanning = false,
-                            hasScannedOnce = true,
-                            scanErrorMessage = e.message ?: "Ошибка сканирования"
-                        )
-                    }
-                }
-            }
+            startLibraryScan(
+                showPullIndicator = false,
+                overrideShowShort = show,
+                forceRestart = true
+            )
         }
     }
 
@@ -721,7 +706,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         onResult: ((Boolean) -> Unit)? = null
     ) {
         val currentState = uiState.value
-        val expectedFile = HitmosRepository.buildTrackFileName(onlineTrack).lowercase(Locale.ROOT)
+        val expectedFile = TrackDownloader.buildTrackFileName(onlineTrack).lowercase(Locale.ROOT)
         val matchKey = normalizeTrackMatchKey(onlineTrack.artist, onlineTrack.title)
         val localMatch = currentState.visibleTracks.firstOrNull { local ->
             local.displayName.trim().lowercase(Locale.ROOT) == expectedFile ||
@@ -850,22 +835,27 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        scanJob?.cancel()
         debounceScanJob?.cancel()
         unregisterObserverIfNeeded()
         super.onCleared()
     }
 
-    private fun sortTracks(tracks: List<Track>, option: TrackSortOption): List<Track> {
+    private fun sortTracks(
+        tracks: List<Track>,
+        option: TrackSortOption,
+        collator: Collator
+    ): List<Track> {
         if (tracks.size <= 1) return tracks
         return when (option) {
             TrackSortOption.DATE_ADDED -> tracks.sortedByDescending { it.dateAddedSec }
             TrackSortOption.TITLE -> tracks.sortedWith { a, b ->
-                val primary = russianCollator.compare(a.title, b.title)
-                if (primary != 0) primary else russianCollator.compare(a.artist, b.artist)
+                val primary = collator.compare(a.title, b.title)
+                if (primary != 0) primary else collator.compare(a.artist, b.artist)
             }
             TrackSortOption.ARTIST -> tracks.sortedWith { a, b ->
-                val primary = russianCollator.compare(a.artist, b.artist)
-                if (primary != 0) primary else russianCollator.compare(a.title, b.title)
+                val primary = collator.compare(a.artist, b.artist)
+                if (primary != 0) primary else collator.compare(a.title, b.title)
             }
         }
     }
