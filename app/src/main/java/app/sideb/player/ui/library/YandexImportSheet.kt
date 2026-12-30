@@ -66,7 +66,7 @@ fun YandexImportSheet(
     onUrlChange: (String) -> Unit,
     onVkUrlChange: (String) -> Unit,
     onStartImport: () -> Unit,
-    onOpenVkBrowser: () -> Unit,
+    onStartVkImport: () -> Unit,
     onStopImport: () -> Unit,
     onReset: () -> Unit,
     onOpenFavorites: () -> Unit,
@@ -288,7 +288,7 @@ fun YandexImportSheet(
                             keyboardActions = KeyboardActions(
                                 onDone = {
                                     keyboardController?.hide()
-                                    onOpenVkBrowser()
+                                    onStartVkImport()
                                 }
                             ),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -314,37 +314,28 @@ fun YandexImportSheet(
                             color = SideBColors.TextSecondary
                         )
 
-                        Text(
-                            text = stringResource(R.string.vk_import_privacy_note),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SideBColors.TextMuted
-                        )
-
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Button(
                             onClick = {
                                 keyboardController?.hide()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onOpenVkBrowser()
+                                onStartVkImport()
                             },
+                            enabled = state.vkUrlInput.trim().length >= 8,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SideBColors.Accent,
-                                contentColor = SideBColors.OnAccent
+                                contentColor = SideBColors.OnAccent,
+                                disabledContainerColor = SideBColors.SurfaceElevated,
+                                disabledContentColor = SideBColors.TextMuted
                             )
                         ) {
-                            Icon(
-                                imageVector = SideBIcons.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.vk_import_action_open),
+                                text = stringResource(R.string.yandex_import_action_start),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )

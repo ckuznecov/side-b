@@ -91,7 +91,6 @@ import app.sideb.player.ui.library.LibraryTab
 import app.sideb.player.ui.library.UpdateDialog
 import app.sideb.player.ui.library.YandexImportSheet
 import app.sideb.player.ui.library.YandexImportStage
-import app.sideb.player.ui.library.VkMusicWebViewDialog
 import app.sideb.player.ui.library.YandexImportViewModel
 import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
@@ -144,7 +143,6 @@ private fun SideBApp(
     var nowPlayingCreatePlaylistKey by remember { mutableStateOf<String?>(null) }
     var showNowPlayingEqualizer by rememberSaveable { mutableStateOf(false) }
     var showYandexImportSheet by rememberSaveable { mutableStateOf(false) }
-    var showVkWebViewDialog by rememberSaveable { mutableStateOf(false) }
 
     val permissionsToRequest = remember {
         buildList {
@@ -633,24 +631,6 @@ private fun SideBApp(
                     )
                 }
 
-                if (showVkWebViewDialog) {
-                    VkMusicWebViewDialog(
-                        initialInput = yandexImportState.vkUrlInput,
-                        onTracksCollected = { title, entries ->
-                            showVkWebViewDialog = false
-                            showYandexImportSheet = true
-                            yandexImportViewModel.startImportFromEntries(
-                                playlistTitle = title,
-                                tracks = entries,
-                                localTracks = uiState.visibleTracks,
-                                favoriteTrackKeys = uiState.favoriteTrackKeys,
-                                favoriteMatchKeys = uiState.favoriteMatchKeys
-                            )
-                        },
-                        onDismiss = { showVkWebViewDialog = false }
-                    )
-                }
-
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
@@ -670,7 +650,7 @@ private fun SideBApp(
             }
         }
 
-        if (showYandexImportSheet && !showVkWebViewDialog) {
+        if (showYandexImportSheet) {
             YandexImportSheet(
                 state = yandexImportState,
                 onSelectSource = yandexImportViewModel::onSelectSource,
@@ -683,8 +663,12 @@ private fun SideBApp(
                         favoriteMatchKeys = uiState.favoriteMatchKeys
                     )
                 },
-                onOpenVkBrowser = {
-                    showVkWebViewDialog = true
+                onStartVkImport = {
+                    yandexImportViewModel.startVkImport(
+                        localTracks = uiState.visibleTracks,
+                        favoriteTrackKeys = uiState.favoriteTrackKeys,
+                        favoriteMatchKeys = uiState.favoriteMatchKeys
+                    )
                 },
                 onStopImport = yandexImportViewModel::stopImport,
                 onReset = yandexImportViewModel::resetToInput,
