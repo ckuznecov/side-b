@@ -1,5 +1,6 @@
 package app.sideb.player.ui.components
 
+import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -148,29 +149,71 @@ fun TrackCoverThumb(
 }
 
 @Composable
-private fun TrackArtworkImage(
+fun TrackArtworkImage(
     track: Track,
     imageLoader: ImageLoader,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highRes: Boolean = false,
+    contentDescription: String? = null
 ) {
-    if (track.isOnline) {
-        if (!track.artworkUrl.isNullOrBlank()) {
+    val remoteUri = remember(track.isOnline, track.artworkUrl) {
+        if (track.isOnline) {
+            track.artworkUrl?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        } else {
+            null
+        }
+    }
+    TrackArtworkImage(
+        isOnline = track.isOnline,
+        trackUri = track.contentUri,
+        albumId = track.albumId,
+        artworkUri = remoteUri,
+        imageLoader = imageLoader,
+        modifier = modifier,
+        highRes = highRes,
+        contentDescription = contentDescription
+    )
+}
+
+@Composable
+fun TrackArtworkImage(
+    isOnline: Boolean,
+    trackUri: Uri?,
+    albumId: Long,
+    artworkUri: Uri?,
+    imageLoader: ImageLoader,
+    modifier: Modifier = Modifier,
+    highRes: Boolean = false,
+    contentDescription: String? = null,
+    onLoaded: ((Uri) -> Unit)? = null,
+    onError: ((Uri) -> Unit)? = null
+) {
+    if (isOnline) {
+        if (artworkUri != null) {
             AsyncImage(
-                model = track.artworkUrl,
-                contentDescription = null,
+                model = artworkUri,
+                contentDescription = contentDescription,
                 imageLoader = imageLoader,
                 contentScale = ContentScale.Crop,
+                onSuccess = onLoaded?.let { cb -> { cb(artworkUri) } },
+                onError = onError?.let { cb -> { cb(artworkUri) } },
                 modifier = modifier
             )
         }
-    } else {
+    } else if (trackUri != null) {
         AsyncImage(
-            model = remember(track.stableKey) {
-                TrackArtwork(track.contentUri, track.albumId)
+            model = remember(trackUri, albumId, highRes) {
+                TrackArtwork(
+                    trackUri = trackUri,
+                    albumId = albumId,
+                    highRes = highRes
+                )
             },
-            contentDescription = null,
+            contentDescription = contentDescription,
             imageLoader = imageLoader,
             contentScale = ContentScale.Crop,
+            onSuccess = onLoaded?.let { cb -> { cb(trackUri) } },
+            onError = onError?.let { cb -> { cb(trackUri) } },
             modifier = modifier
         )
     }

@@ -68,9 +68,6 @@
     <string name="music_import_settings_subtitle">Яндекс Музыка и VK Музыка → в «Избранное»</string>
     <string name="music_import_tab_yandex">Яндекс Музыка</string>
     <string name="music_import_tab_vk">VK Музыка</string>
-    <string name="yandex_import_title">Импорт из Яндекс Музыки</string>
-    <string name="yandex_import_subtitle">Перенос треков по ссылке в «Избранное»</string>
-    <string name="yandex_import_settings_subtitle">Перенести плейлист или «Мне нравится» по ссылке</string>
     <string name="yandex_import_paste">Вставить</string>
     <string name="yandex_import_hint">Открой в Яндекс Музыке «Мне нравится», плейлист или альбом → Поделиться → Скопировать ссылку и вставь её сюда. Плейлист должен быть открыт по ссылке.</string>
     <string name="yandex_import_action_start">Перенести в Избранное</string>
@@ -150,7 +147,6 @@
     <string name="sleep_timer_remaining">Остановка через %1$s</string>
     <string name="sleep_timer_fading">Затухание…</string>
 
-    <string name="audio_settings_title">Звук и скорость</string>
     <string name="playback_speed_label">Скорость воспроизведения</string>
     <string name="smooth_fade_title">Плавный fade при паузе и старте</string>
     <string name="smooth_fade_subtitle">Мягкое затухание и нарастание громкости</string>
@@ -158,7 +154,6 @@
     <string name="gapless_subtitle">Бесшовный переход между треками альбома</string>
 
     <string name="equalizer_title">Эквалайзер</string>
-    <string name="equalizer_short">EQ</string>
     <string name="equalizer_toggle">Встроенный 5-полосный эквалайзер</string>
     <string name="equalizer_unsupported">Аппаратный эквалайзер недоступен на этом устройстве</string>
     <string name="equalizer_system_button">Открыть системный эквалайзер</string>

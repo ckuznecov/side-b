@@ -61,6 +61,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val QUICK_PLAYBACK_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SleepTimerSheet(
@@ -242,12 +244,12 @@ fun SleepTimerSheet(
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, Color(0xFF6B3A3E))
+                    border = BorderStroke(1.dp, SideBColors.ErrorOutline)
                 ) {
                     Text(
                         text = stringResource(R.string.sleep_timer_cancel),
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFFFA8A8)
+                        color = SideBColors.ErrorSoft
                     )
                 }
             }
@@ -279,6 +281,78 @@ private fun SleepPresetTile(
     }
 }
 
+@Composable
+fun PlaybackSpeedControlContent(
+    playbackSpeed: Float,
+    unselectedChipContainerColor: Color,
+    onSetPlaybackSpeed: (Float) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+
+    Slider(
+        value = playbackSpeed,
+        onValueChange = { raw ->
+            val snapped = ((raw * 20f).roundToInt() / 20f)
+                .coerceIn(AudioSettings.MIN_SPEED, AudioSettings.MAX_SPEED)
+            if (abs(snapped - playbackSpeed) >= 0.01f) {
+                onSetPlaybackSpeed(snapped)
+            }
+        },
+        valueRange = AudioSettings.MIN_SPEED..AudioSettings.MAX_SPEED,
+        steps = 29,
+        colors = SliderDefaults.colors(
+            thumbColor = SideBColors.Accent,
+            activeTrackColor = SideBColors.Accent,
+            inactiveTrackColor = SideBColors.Outline,
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        QUICK_PLAYBACK_SPEEDS.forEach { presetSpeed ->
+            val selected = abs(playbackSpeed - presetSpeed) < 0.02f
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (selected) SideBColors.AccentDim else unselectedChipContainerColor
+                    )
+                    .border(
+                        1.dp,
+                        if (selected) {
+                            SideBColors.Accent.copy(alpha = 0.5f)
+                        } else {
+                            SideBColors.Outline
+                        },
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSetPlaybackSpeed(presetSpeed)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = formatPlaybackSpeed(presetSpeed),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) SideBColors.Accent else SideBColors.TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioSettingsSheet(
@@ -288,7 +362,6 @@ fun AudioSettingsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
-    val quickSpeeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -365,68 +438,11 @@ fun AudioSettingsSheet(
                     .border(1.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
                     .padding(16.dp)
             ) {
-                Slider(
-                    value = audioSettings.playbackSpeed,
-                    onValueChange = { raw ->
-                        val snapped = ((raw * 20f).roundToInt() / 20f)
-                            .coerceIn(AudioSettings.MIN_SPEED, AudioSettings.MAX_SPEED)
-                        if (abs(snapped - audioSettings.playbackSpeed) >= 0.01f) {
-                            onSetPlaybackSpeed(snapped)
-                        }
-                    },
-                    valueRange = AudioSettings.MIN_SPEED..AudioSettings.MAX_SPEED,
-                    steps = 29,
-                    colors = SliderDefaults.colors(
-                        thumbColor = SideBColors.Accent,
-                        activeTrackColor = SideBColors.Accent,
-                        inactiveTrackColor = SideBColors.Outline,
-                        activeTickColor = Color.Transparent,
-                        inactiveTickColor = Color.Transparent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                PlaybackSpeedControlContent(
+                    playbackSpeed = audioSettings.playbackSpeed,
+                    unselectedChipContainerColor = SideBColors.SurfaceCard,
+                    onSetPlaybackSpeed = onSetPlaybackSpeed
                 )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    quickSpeeds.forEach { presetSpeed ->
-                        val selected = abs(audioSettings.playbackSpeed - presetSpeed) < 0.02f
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) SideBColors.AccentDim else SideBColors.SurfaceCard
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) {
-                                        SideBColors.Accent.copy(alpha = 0.5f)
-                                    } else {
-                                        SideBColors.Outline
-                                    },
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSetPlaybackSpeed(presetSpeed)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = formatPlaybackSpeed(presetSpeed),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) SideBColors.Accent else SideBColors.TextSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
             }
         }
     }

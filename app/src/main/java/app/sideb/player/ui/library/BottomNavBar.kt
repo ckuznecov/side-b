@@ -39,21 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.sideb.player.R
 import app.sideb.player.ui.components.SideBIcons
@@ -288,40 +283,4 @@ fun BottomSearchBar(
             }
         }
     }
-}
-
-fun Modifier.topRoundedOutline(
-    cornerRadius: Dp,
-    color: Color,
-    strokeWidth: Dp = 1.dp
-): Modifier = drawBehind {
-    val strokePx = strokeWidth.toPx()
-    val halfStroke = strokePx / 2f
-    val r = cornerRadius.toPx().coerceAtMost(size.width / 2f)
-    val path = Path().apply {
-        moveTo(halfStroke, r)
-        arcTo(
-            rect = Rect(halfStroke, halfStroke, r * 2f - halfStroke, r * 2f - halfStroke),
-            startAngleDegrees = 180f,
-            sweepAngleDegrees = 90f,
-            forceMoveTo = false
-        )
-        lineTo(size.width - r, halfStroke)
-        arcTo(
-            rect = Rect(
-                size.width - r * 2f + halfStroke,
-                halfStroke,
-                size.width - halfStroke,
-                r * 2f - halfStroke
-            ),
-            startAngleDegrees = 270f,
-            sweepAngleDegrees = 90f,
-            forceMoveTo = false
-        )
-    }
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(width = strokePx)
-    )
 }

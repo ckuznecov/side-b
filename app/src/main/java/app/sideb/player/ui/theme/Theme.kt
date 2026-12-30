@@ -25,7 +25,15 @@ data class SideBColorPalette(
     val onAccent: Color,
     val textPrimary: Color,
     val textSecondary: Color,
-    val textMuted: Color
+    val textMuted: Color,
+    val error: Color = Color(0xFFE57373),
+    val errorSoft: Color = Color(0xFFFFA8A8),
+    val errorContainer: Color = Color(0xFF332022),
+    val errorOutline: Color = Color(0xFF6B3A3E),
+    val onErrorContainer: Color = Color(0xFFFFD0D0),
+    val errorAction: Color = Color(0xFFB73B42),
+    val errorDismissBackground: Color = Color(0xFF4A2024),
+    val errorDismissIcon: Color = Color(0xFFFFB4B4)
 ) {
     fun withAccent(accentColor: Color): SideBColorPalette {
         val contrastOnAccent = if (accentColor.luminance() > 0.40f) {
@@ -121,6 +129,46 @@ object SideBColors {
         @Composable
         @ReadOnlyComposable
         get() = LocalSideBColors.current.textMuted
+
+    val Error: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.error
+
+    val ErrorSoft: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.errorSoft
+
+    val ErrorContainer: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.errorContainer
+
+    val ErrorOutline: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.errorOutline
+
+    val OnErrorContainer: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.onErrorContainer
+
+    val ErrorAction: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.errorAction
+
+    val ErrorDismissBackground: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.errorDismissBackground
+
+    val ErrorDismissIcon: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSideBColors.current.errorDismissIcon
 }
 
 private fun buildSideBColorScheme(palette: SideBColorPalette) = darkColorScheme(
@@ -135,7 +183,10 @@ private fun buildSideBColorScheme(palette: SideBColorPalette) = darkColorScheme(
     surfaceVariant = palette.surfaceElevated,
     onSurfaceVariant = palette.textSecondary,
     outline = palette.outline,
-    outlineVariant = palette.surfaceElevated
+    outlineVariant = palette.surfaceElevated,
+    error = palette.error,
+    errorContainer = palette.errorContainer,
+    onErrorContainer = palette.onErrorContainer
 )
 
 private val SideBTypography = Typography(
@@ -185,15 +236,9 @@ private val SideBTypography = Typography(
 @Composable
 fun SideBTheme(
     amoledMode: Boolean = false,
-    accentOverride: Color? = null,
     content: @Composable () -> Unit
 ) {
-    val basePalette = if (amoledMode) AmoledSideBColorPalette else DefaultSideBColorPalette
-    val resolvedPalette = if (accentOverride != null) {
-        basePalette.withAccent(accentOverride)
-    } else {
-        basePalette
-    }
+    val resolvedPalette = if (amoledMode) AmoledSideBColorPalette else DefaultSideBColorPalette
 
     CompositionLocalProvider(LocalSideBColors provides resolvedPalette) {
         MaterialTheme(

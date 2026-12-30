@@ -68,9 +68,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -98,6 +98,7 @@ import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.player.RemovedQueueEntry
 import app.sideb.player.player.SleepTimerMode
 import app.sideb.player.ui.components.SideBIcons
+import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
@@ -838,51 +839,24 @@ private fun NowPlayingArtworkCard(
             )
             .clip(cardShape)
             .background(SideBColors.SurfaceCard)
-            .border(
-                1.dp,
-                cardBorderColor,
-                cardShape
-            )
+            .border(1.dp, cardBorderColor, cardShape)
             .clickable(enabled = hasLoadedArtwork, onClick = onToggleVisualizer),
         contentAlignment = Alignment.Center
     ) {
-        if (playbackState.isCurrentTrackOnline) {
-            val remoteArtworkUri = playbackState.currentArtworkUri
-            if (remoteArtworkUri != null) {
-                AsyncImage(
-                    model = remoteArtworkUri,
-                    contentDescription = "Обложка трека",
-                    imageLoader = imageLoader,
-                    contentScale = ContentScale.Crop,
-                    onSuccess = { onArtworkLoaded(remoteArtworkUri) },
-                    onError = { onArtworkError(remoteArtworkUri) },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(artworkAlpha)
-                )
-            }
-        } else {
-            val trackUri = playbackState.currentTrackUri
-            if (trackUri != null) {
-                AsyncImage(
-                    model = remember(trackUri, playbackState.currentAlbumId) {
-                        TrackArtwork(
-                            trackUri = trackUri,
-                            albumId = playbackState.currentAlbumId,
-                            highRes = true
-                        )
-                    },
-                    contentDescription = "Обложка трека",
-                    imageLoader = imageLoader,
-                    contentScale = ContentScale.Crop,
-                    onSuccess = { onArtworkLoaded(trackUri) },
-                    onError = { onArtworkError(trackUri) },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(artworkAlpha)
-                )
-            }
-        }
+        TrackArtworkImage(
+            isOnline = playbackState.isCurrentTrackOnline,
+            trackUri = playbackState.currentTrackUri,
+            albumId = playbackState.currentAlbumId,
+            artworkUri = playbackState.currentArtworkUri,
+            imageLoader = imageLoader,
+            highRes = true,
+            contentDescription = "Обложка трека",
+            onLoaded = onArtworkLoaded,
+            onError = onArtworkError,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(artworkAlpha)
+        )
 
         AnimatedVisibility(
             visible = showVisualizer,

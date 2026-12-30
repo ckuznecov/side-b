@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,15 +62,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.sideb.player.R
-import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.player.QueueItem
 import app.sideb.player.player.RemovedQueueEntry
 import app.sideb.player.ui.components.AnimatedEqIndicator
 import app.sideb.player.ui.components.SideBIcons
+import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
-import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -258,14 +256,14 @@ fun QueueSheet(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(Color(0xFF4A2024))
+                                            .background(SideBColors.ErrorDismissBackground)
                                             .padding(horizontal = 20.dp),
                                         contentAlignment = Alignment.CenterEnd
                                     ) {
                                         Icon(
                                             imageVector = SideBIcons.DeleteOutline,
                                             contentDescription = "Убрать из очереди",
-                                            tint = Color(0xFFFFB4B4),
+                                            tint = SideBColors.ErrorDismissIcon,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -430,27 +428,14 @@ private fun QueueItemRow(
                 tint = SideBColors.TextMuted,
                 modifier = Modifier.size(19.dp)
             )
-            if (item.isOnline) {
-                if (item.artworkUri != null) {
-                    AsyncImage(
-                        model = item.artworkUri,
-                        contentDescription = null,
-                        imageLoader = imageLoader,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            } else if (item.trackUri != null) {
-                AsyncImage(
-                    model = remember(item.trackUri, item.albumId) {
-                        TrackArtwork(item.trackUri, item.albumId)
-                    },
-                    contentDescription = null,
-                    imageLoader = imageLoader,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            TrackArtworkImage(
+                isOnline = item.isOnline,
+                trackUri = item.trackUri,
+                albumId = item.albumId,
+                artworkUri = item.artworkUri,
+                imageLoader = imageLoader,
+                modifier = Modifier.fillMaxSize()
+            )
             if (isCurrent) {
                 Box(
                     modifier = Modifier

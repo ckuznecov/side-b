@@ -24,8 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -35,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,10 +46,10 @@ import app.sideb.player.data.AudioSettings
 import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.EqualizerHardwareInfo
 import app.sideb.player.ui.components.SideBIcons
+import app.sideb.player.ui.nowplaying.PlaybackSpeedControlContent
 import app.sideb.player.ui.nowplaying.formatPlaybackSpeed
 import app.sideb.player.ui.theme.SideBColors
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsContent(
@@ -608,7 +605,6 @@ private fun PlaybackSpeedSettingsBlock(
     onSetPlaybackSpeed: (Float) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    val quickSpeeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     val isNonDefault = abs(playbackSpeed - 1.0f) >= 0.01f
 
     Column(
@@ -684,67 +680,10 @@ private fun PlaybackSpeedSettingsBlock(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Slider(
-            value = playbackSpeed,
-            onValueChange = { raw ->
-                val snapped = ((raw * 20f).roundToInt() / 20f)
-                    .coerceIn(AudioSettings.MIN_SPEED, AudioSettings.MAX_SPEED)
-                if (abs(snapped - playbackSpeed) >= 0.01f) {
-                    onSetPlaybackSpeed(snapped)
-                }
-            },
-            valueRange = AudioSettings.MIN_SPEED..AudioSettings.MAX_SPEED,
-            steps = 29,
-            colors = SliderDefaults.colors(
-                thumbColor = SideBColors.Accent,
-                activeTrackColor = SideBColors.Accent,
-                inactiveTrackColor = SideBColors.Outline,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent
-            ),
-            modifier = Modifier.fillMaxWidth()
+        PlaybackSpeedControlContent(
+            playbackSpeed = playbackSpeed,
+            unselectedChipContainerColor = SideBColors.Background,
+            onSetPlaybackSpeed = onSetPlaybackSpeed
         )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            quickSpeeds.forEach { presetSpeed ->
-                val selected = abs(playbackSpeed - presetSpeed) < 0.02f
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (selected) SideBColors.AccentDim else SideBColors.Background
-                        )
-                        .border(
-                            1.dp,
-                            if (selected) {
-                                SideBColors.Accent.copy(alpha = 0.5f)
-                            } else {
-                                SideBColors.Outline
-                            },
-                            RoundedCornerShape(10.dp)
-                        )
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSetPlaybackSpeed(presetSpeed)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = formatPlaybackSpeed(presetSpeed),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) SideBColors.Accent else SideBColors.TextSecondary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
     }
 }
