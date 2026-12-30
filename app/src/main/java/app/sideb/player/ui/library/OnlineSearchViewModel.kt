@@ -5,8 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.R
 import app.sideb.player.data.HitmosDownloadResult
-import app.sideb.player.data.HitmosRepository
-import app.sideb.player.data.HitmosSearchResult
+import app.sideb.player.data.OnlineAggregatedSearchResult
+import app.sideb.player.data.OnlineMusicAggregator
 import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PreferencesRepository
 import kotlinx.coroutines.CancellationException
@@ -28,7 +28,6 @@ enum class OnlineSearchStatus {
     LOADING,
     SUCCESS,
     EMPTY,
-    GEO_BLOCKED,
     ERROR
 }
 
@@ -42,7 +41,6 @@ sealed interface OnlineDownloadState {
 data class OnlineSearchUiState(
     val query: String = "",
     val lastSearchedQuery: String = "",
-    val baseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val status: OnlineSearchStatus = OnlineSearchStatus.IDLE,
     val results: List<OnlineTrack> = emptyList(),
     val errorMessage: String? = null,
@@ -55,7 +53,7 @@ data class OnlineSearchUiState(
 class OnlineSearchViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = PreferencesRepository(application)
-    private val repository = HitmosRepository(application)
+    private val aggregator = OnlineMusicAggregator(application)
 
     private val _uiState = MutableStateFlow(OnlineSearchUiState())
     val uiState: StateFlow<OnlineSearchUiState> = _uiState.asStateFlow()
@@ -66,6 +64,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
     private val _downloadCompletedEvents = MutableSharedFlow<OnlineTrack>(extraBufferCapacity = 8)
     val downloadCompletedEvents: SharedFlow<OnlineTrack> = _downloadCompletedEvents.asSharedFlow()
 
+    private var currentHitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL
     private var searchJob: Job? = null
     private val downloadJobs = mutableMapOf<Long, Job>()
     private val knownTracks = LinkedHashMap<Long, OnlineTrack>()
@@ -76,7 +75,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                 .map { it.hitmosBaseUrl }
                 .distinctUntilChanged()
                 .collectLatest { url ->
-                    _uiState.update { it.copy(baseUrl = url) }
+                    currentHitmosBaseUrl = url
                 }
         }
     }
@@ -106,7 +105,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
             return
         }
 
-        val currentBaseUrl = _uiState.value.baseUrl
+        val hitmosBaseUrl = currentHitmosBaseUrl
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _uiState.update {
@@ -118,8 +117,8 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                 )
             }
 
-            when (val result = repository.searchTracks(targetQuery, currentBaseUrl)) {
-                is HitmosSearchResult.Success -> {
+            when (val result = aggregator.searchTracks(targetQuery, hitmosBaseUrl)) {
+                is OnlineAggregatedSearchResult.Success -> {
                     result.tracks.forEach { track ->
                         knownTracks[track.id] = track
                     }
@@ -137,19 +136,7 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
                     }
                 }
 
-                is HitmosSearchResult.GeoBlocked -> {
-                    _uiState.update { state ->
-                        state.copy(
-                            status = OnlineSearchStatus.GEO_BLOCKED,
-                            results = emptyList(),
-                            errorMessage = getApplication<Application>().getString(
-                                R.string.online_error_geo_blocked_body
-                            )
-                        )
-                    }
-                }
-
-                is HitmosSearchResult.Error -> {
+                is OnlineAggregatedSearchResult.Error -> {
                     _uiState.update { state ->
                         state.copy(
                             status = OnlineSearchStatus.ERROR,
@@ -180,14 +167,14 @@ class OnlineSearchViewModel(application: Application) : AndroidViewModel(applica
         }
 
         knownTracks[track.id] = track
-        val baseUrl = _uiState.value.baseUrl
+        val hitmosBaseUrl = currentHitmosBaseUrl
 
         val job = viewModelScope.launch {
             updateDownloadState(track.id, OnlineDownloadState.Downloading(progress = -1f))
             try {
-                val result = repository.downloadTrack(
+                val result = aggregator.downloadTrack(
                     track = track,
-                    baseUrl = baseUrl,
+                    hitmosBaseUrl = hitmosBaseUrl,
                     onProgress = { progress ->
                         updateDownloadState(track.id, OnlineDownloadState.Downloading(progress))
                     }

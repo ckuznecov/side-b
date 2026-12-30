@@ -1,8 +1,5 @@
 package app.sideb.player.ui.library
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -43,9 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -77,10 +73,8 @@ fun OnlineSearchContent(
     onSubmitSearch: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
     onDownloadTrack: (OnlineTrack) -> Unit,
-    onCancelDownload: (Long) -> Unit,
-    onOpenMirrorSettings: () -> Unit
+    onCancelDownload: (Long) -> Unit
 ) {
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -100,10 +94,7 @@ fun OnlineSearchContent(
             OnlineSearchStatus.IDLE -> {
                 OnlineInfoCard(
                     title = stringResource(R.string.online_idle_title),
-                    subtitle = stringResource(
-                        R.string.online_idle_subtitle,
-                        extractHostLabel(onlineState.baseUrl)
-                    ),
+                    subtitle = stringResource(R.string.online_idle_subtitle),
                     icon = SideBIcons.Globe
                 )
             }
@@ -123,10 +114,7 @@ fun OnlineSearchContent(
                             modifier = Modifier.size(32.dp)
                         )
                         Text(
-                            text = stringResource(
-                                R.string.online_status_searching,
-                                extractHostLabel(onlineState.baseUrl)
-                            ),
+                            text = stringResource(R.string.online_status_searching),
                             style = MaterialTheme.typography.bodyMedium,
                             color = SideBColors.TextSecondary,
                             textAlign = TextAlign.Center
@@ -146,38 +134,13 @@ fun OnlineSearchContent(
                 )
             }
 
-            OnlineSearchStatus.GEO_BLOCKED -> {
-                OnlineGeoBlockedCard(
-                    baseUrl = onlineState.baseUrl,
-                    query = onlineState.lastSearchedQuery.ifBlank { onlineState.query.trim() },
-                    onRetry = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSubmitSearch()
-                    },
-                    onOpenInBrowser = {
-                        val q = onlineState.lastSearchedQuery.ifBlank { onlineState.query.trim() }
-                        val uri = Uri.parse(onlineState.baseUrl).buildUpon()
-                            .appendPath("search")
-                            .apply {
-                                if (q.isNotEmpty()) appendQueryParameter("q", q)
-                            }
-                            .build()
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }
-                    },
-                    onOpenMirrorSettings = onOpenMirrorSettings
-                )
-            }
-
             OnlineSearchStatus.ERROR -> {
                 OnlineErrorCard(
                     message = onlineState.errorMessage ?: stringResource(R.string.online_error_generic),
                     onRetry = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSubmitSearch()
-                    },
-                    onOpenMirrorSettings = onOpenMirrorSettings
+                    }
                 )
             }
 
@@ -586,7 +549,7 @@ private fun OnlineTrackRow(
 private fun OnlineInfoCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+    icon: ImageVector
 ) {
     Box(
         modifier = Modifier
@@ -636,127 +599,9 @@ private fun OnlineInfoCard(
 }
 
 @Composable
-private fun OnlineGeoBlockedCard(
-    baseUrl: String,
-    query: String,
-    onRetry: () -> Unit,
-    onOpenInBrowser: () -> Unit,
-    onOpenMirrorSettings: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SideBColors.SurfaceCard)
-                .border(1.dp, Color(0xFF6B3A3E), RoundedCornerShape(24.dp))
-                .padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.online_error_geo_blocked_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = SideBColors.TextPrimary,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = stringResource(R.string.online_error_geo_blocked_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = SideBColors.TextSecondary,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = extractHostLabel(baseUrl) + if (query.isNotEmpty()) " · «$query»" else "",
-                style = MaterialTheme.typography.labelMedium,
-                color = SideBColors.TextMuted,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SideBColors.Accent,
-                    contentColor = SideBColors.OnAccent
-                )
-            ) {
-                Text(
-                    text = stringResource(R.string.online_action_retry),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenInBrowser,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 46.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, SideBColors.Outline)
-                ) {
-                    Icon(
-                        imageVector = SideBIcons.OpenInNew,
-                        contentDescription = null,
-                        tint = SideBColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.online_action_browser),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SideBColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onOpenMirrorSettings,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 46.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, SideBColors.Outline)
-                ) {
-                    Icon(
-                        imageVector = SideBIcons.Settings,
-                        contentDescription = null,
-                        tint = SideBColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.online_action_mirror),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SideBColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun OnlineErrorCard(
     message: String,
-    onRetry: () -> Unit,
-    onOpenMirrorSettings: () -> Unit
+    onRetry: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -805,27 +650,6 @@ private fun OnlineErrorCard(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            OutlinedButton(
-                onClick = onOpenMirrorSettings,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 46.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, SideBColors.Outline)
-            ) {
-                Text(
-                    text = stringResource(R.string.online_action_mirror),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextPrimary
-                )
-            }
         }
     }
-}
-
-fun extractHostLabel(baseUrl: String): String {
-    return runCatching { Uri.parse(baseUrl).host }
-        .getOrNull()
-        ?.takeIf { it.isNotBlank() }
-        ?: baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
 }

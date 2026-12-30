@@ -20,17 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -38,10 +31,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,13 +42,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.R
 import app.sideb.player.data.AudioSettings
-import app.sideb.player.data.PreferencesRepository
 import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.EqualizerHardwareInfo
 import app.sideb.player.ui.components.SideBIcons
@@ -80,7 +66,6 @@ fun SettingsContent(
     equalizerHardwareInfo: EqualizerHardwareInfo,
     amoledMode: Boolean,
     dynamicColorsEnabled: Boolean,
-    hitmosBaseUrl: String,
     recentCount: Int,
     mostPlayedCount: Int,
     listState: LazyListState,
@@ -94,7 +79,6 @@ fun SettingsContent(
     onSetGaplessEnabled: (Boolean) -> Unit,
     onToggleAmoledMode: (Boolean) -> Unit,
     onToggleDynamicColors: (Boolean) -> Unit,
-    onOpenMirrorDialog: () -> Unit,
     onClearRecentHistory: () -> Unit,
     onClearPlayStats: () -> Unit
 ) {
@@ -238,31 +222,6 @@ fun SettingsContent(
             }
         }
 
-        item(key = "section_online") {
-            val isCustomMirror = hitmosBaseUrl != PreferencesRepository.DEFAULT_HITMOS_BASE_URL
-            SettingsSection(title = stringResource(R.string.settings_section_online)) {
-                SettingsActionRow(
-                    icon = SideBIcons.Globe,
-                    title = stringResource(R.string.settings_mirror_title),
-                    subtitle = hitmosBaseUrl,
-                    accentIcon = isCustomMirror,
-                    subtitleAccent = isCustomMirror,
-                    trailing = {
-                        Icon(
-                            imageVector = SideBIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = SideBColors.TextMuted,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    },
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenMirrorDialog()
-                    }
-                )
-            }
-        }
-
         item(key = "section_audio") {
             SettingsSection(title = stringResource(R.string.settings_section_audio)) {
                 val eqActive = audioSettings.equalizerEnabled && equalizerHardwareInfo.isSupported
@@ -401,110 +360,6 @@ fun SettingsContent(
             }
         }
     }
-}
-
-@Composable
-fun HitmosMirrorDialog(
-    currentUrl: String,
-    onSave: (String) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var text by remember(currentUrl) { mutableStateOf(currentUrl) }
-    val trimmed = text.trim()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SideBColors.SurfaceCard,
-        titleContentColor = SideBColors.TextPrimary,
-        textContentColor = SideBColors.TextSecondary,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.settings_mirror_dialog_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = SideBColors.TextPrimary
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_mirror_dialog_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextSecondary
-                )
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { if (it.length <= 120) text = it },
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            text = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
-                            color = SideBColors.TextMuted
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (trimmed.isNotEmpty()) {
-                                onSave(trimmed)
-                            }
-                        }
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = SideBColors.TextPrimary,
-                        unfocusedTextColor = SideBColors.TextPrimary,
-                        focusedBorderColor = SideBColors.Accent,
-                        unfocusedBorderColor = SideBColors.Outline,
-                        cursorColor = SideBColors.Accent,
-                        focusedContainerColor = SideBColors.Background,
-                        unfocusedContainerColor = SideBColors.Background
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (currentUrl != PreferencesRepository.DEFAULT_HITMOS_BASE_URL) {
-                    TextButton(onClick = onReset) {
-                        Text(
-                            text = stringResource(R.string.action_reset),
-                            color = SideBColors.Accent
-                        )
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = SideBColors.TextSecondary
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { if (trimmed.isNotEmpty()) onSave(trimmed) },
-                enabled = trimmed.isNotEmpty(),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SideBColors.Accent,
-                    contentColor = SideBColors.OnAccent,
-                    disabledContainerColor = SideBColors.SurfaceElevated,
-                    disabledContentColor = SideBColors.TextMuted
-                )
-            ) {
-                Text(
-                    text = stringResource(R.string.action_save),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    )
 }
 
 @Composable

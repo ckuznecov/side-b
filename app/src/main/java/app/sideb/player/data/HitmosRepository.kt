@@ -56,7 +56,7 @@ class HitmosRepository(
 
     suspend fun searchTracks(
         query: String,
-        baseUrl: String
+        baseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL
     ): HitmosSearchResult = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.length < 2) {
@@ -65,7 +65,7 @@ class HitmosRepository(
 
         val normalizedBase = PreferencesRepository.normalizeHitmosBaseUrl(baseUrl)
         val parsedBase = normalizedBase.toHttpUrlOrNull()
-            ?: return@withContext HitmosSearchResult.Error("Некорректный адрес зеркала: $baseUrl")
+            ?: return@withContext HitmosSearchResult.Error("Не удалось выполнить поиск.")
 
         val searchUrl = parsedBase.newBuilder()
             .addPathSegment("search")
@@ -87,9 +87,7 @@ class HitmosRepository(
                     return@withContext HitmosSearchResult.GeoBlocked(normalizedBase)
                 }
                 if (!response.isSuccessful) {
-                    return@withContext HitmosSearchResult.Error(
-                        "Сервер ответил ошибкой HTTP ${response.code}"
-                    )
+                    return@withContext HitmosSearchResult.Error("Сервис временно недоступен.")
                 }
                 val tracks = parseTracksFromHtml(body, normalizedBase)
                 HitmosSearchResult.Success(tracks)
@@ -97,19 +95,19 @@ class HitmosRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (_: UnknownHostException) {
-            HitmosSearchResult.Error("Не удалось подключиться к $normalizedBase. Проверьте интернет или смените зеркало.")
+            HitmosSearchResult.Error("Нет подключения к сети. Проверьте интернет.")
         } catch (_: SocketTimeoutException) {
-            HitmosSearchResult.Error("Превышено время ожидания ответа от сайта.")
-        } catch (e: IOException) {
-            HitmosSearchResult.Error("Ошибка сети: ${e.message ?: "не удалось выполнить запрос"}")
-        } catch (e: Exception) {
-            HitmosSearchResult.Error("Не удалось разобрать ответ сайта: ${e.message ?: "неизвестная ошибка"}")
+            HitmosSearchResult.Error("Превышено время ожидания ответа.")
+        } catch (_: IOException) {
+            HitmosSearchResult.Error("Ошибка сети при выполнении поиска.")
+        } catch (_: Exception) {
+            HitmosSearchResult.Error("Не удалось обработать результаты поиска.")
         }
     }
 
     suspend fun downloadTrack(
         track: OnlineTrack,
-        baseUrl: String,
+        refererBaseUrl: String,
         onProgress: (Float) -> Unit
     ): HitmosDownloadResult = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -124,7 +122,7 @@ class HitmosRepository(
             }
         }
 
-        val normalizedBase = PreferencesRepository.normalizeHitmosBaseUrl(baseUrl)
+        val cleanReferer = refererBaseUrl.trim().trimEnd('/') + "/"
         val candidateUrls = listOf(track.downloadUrl, track.playUrl)
             .map { it.trim() }
             .filter { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
@@ -141,7 +139,7 @@ class HitmosRepository(
             currentCoroutineContext().ensureActive()
             val attempt = tryDownloadUrl(
                 url = url,
-                referer = "$normalizedBase/",
+                referer = cleanReferer,
                 track = track,
                 fileName = fileName,
                 onProgress = onProgress
@@ -155,7 +153,7 @@ class HitmosRepository(
         HitmosDownloadResult.Error(lastError)
     }
 
-    private suspend fun executeWithDohFallback(request: Request): Response {
+    internal suspend fun executeWithDohFallback(request: Request): Response {
         var activeCall: Call? = null
         try {
             currentCoroutineContext().ensureActive()
@@ -211,17 +209,17 @@ class HitmosRepository(
         try {
             executeWithDohFallback(request).use { response ->
                 if (response.code == 403) {
-                    return HitmosDownloadResult.Error("Доступ к аудиофайлу ограничен (403)")
+                    return HitmosDownloadResult.Error("Аудиофайл временно недоступен.")
                 }
                 if (!response.isSuccessful) {
-                    return HitmosDownloadResult.Error("Ошибка скачивания HTTP ${response.code}")
+                    return HitmosDownloadResult.Error("Ошибка скачивания (HTTP ${response.code})")
                 }
                 val body = response.body
                     ?: return HitmosDownloadResult.Error("Пустой ответ сервера")
 
                 val contentType = body.contentType()?.toString().orEmpty().lowercase(Locale.ROOT)
                 if (contentType.contains("text/html")) {
-                    return HitmosDownloadResult.Error("Сайт вернул HTML вместо аудиофайла")
+                    return HitmosDownloadResult.Error("Не удалось получить аудиофайл")
                 }
 
                 val contentLength = body.contentLength()
@@ -253,10 +251,10 @@ class HitmosRepository(
             throw e
         } catch (_: SocketTimeoutException) {
             return HitmosDownloadResult.Error("Таймаут скачивания файла")
-        } catch (e: IOException) {
-            return HitmosDownloadResult.Error("Ошибка записи или сети: ${e.message ?: "сбой"}")
-        } catch (e: Exception) {
-            return HitmosDownloadResult.Error("Не удалось сохранить файл: ${e.message ?: "сбой"}")
+        } catch (_: IOException) {
+            return HitmosDownloadResult.Error("Ошибка сети или записи файла")
+        } catch (_: Exception) {
+            return HitmosDownloadResult.Error("Не удалось сохранить файл")
         }
     }
 
@@ -484,11 +482,12 @@ class HitmosRepository(
                     val title = obj.optString("title").trim().ifEmpty { "Без названия" }
                     val artist = obj.optString("artist").trim().ifEmpty { "Неизвестный исполнитель" }
                     val rawId = obj.optLong("id", 0L)
-                    val stableId = if (rawId > 0L) {
+                    val baseId = if (rawId > 0L) {
                         rawId
                     } else {
                         ((playUrl.ifEmpty { downloadUrl }).hashCode().toLong() and 0x7FFFFFFFL).coerceAtLeast(1L)
                     }
+                    val scopedId = makeScopedOnlineTrackId(OnlineTrackSource.HITMOS, baseId)
                     val durationSec = obj.optLong("duration", 0L).coerceAtLeast(0L)
                     val rawImage = obj.optString("image").trim()
                     val imageUrl = if (rawImage.isEmpty() || rawImage.equals("null", ignoreCase = true)) {
@@ -498,15 +497,16 @@ class HitmosRepository(
                     }
 
                     collected.putIfAbsent(
-                        stableId,
+                        scopedId,
                         OnlineTrack(
-                            id = stableId,
+                            id = scopedId,
                             title = title,
                             artist = artist,
                             durationSec = durationSec,
                             playUrl = playUrl.ifEmpty { downloadUrl },
                             downloadUrl = downloadUrl.ifEmpty { playUrl },
-                            imageUrl = imageUrl
+                            imageUrl = imageUrl,
+                            source = OnlineTrackSource.HITMOS
                         )
                     )
                 }

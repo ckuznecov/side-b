@@ -19,6 +19,16 @@ data class Track(
     val sizeBytes: Long
 )
 
+enum class OnlineTrackSource(val idPrefix: Long) {
+    HITMOS(1L),
+    ZVYKI(2L)
+}
+
+fun makeScopedOnlineTrackId(source: OnlineTrackSource, rawId: Long): Long {
+    val safeRaw = rawId.coerceAtLeast(1L) and 0x00FFFFFFFFFFFFFFL
+    return (source.idPrefix shl 56) or safeRaw
+}
+
 data class OnlineTrack(
     val id: Long,
     val title: String,
@@ -26,7 +36,8 @@ data class OnlineTrack(
     val durationSec: Long,
     val playUrl: String,
     val downloadUrl: String,
-    val imageUrl: String?
+    val imageUrl: String?,
+    val source: OnlineTrackSource = OnlineTrackSource.HITMOS
 ) {
     val stableKey: String
         get() = "online:$id"

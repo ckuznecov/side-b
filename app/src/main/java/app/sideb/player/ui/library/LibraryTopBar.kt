@@ -102,11 +102,10 @@ fun LibraryTopBar(
 
     val subtitle = when {
         isOnlineTab -> {
-            val host = extractHostLabel(onlineState.baseUrl)
             when (onlineState.status) {
-                OnlineSearchStatus.LOADING -> stringResource(R.string.online_status_searching, host)
-                OnlineSearchStatus.SUCCESS -> "$onlineResultsLabel · $host"
-                else -> host
+                OnlineSearchStatus.LOADING -> stringResource(R.string.online_status_searching)
+                OnlineSearchStatus.SUCCESS -> onlineResultsLabel
+                else -> stringResource(R.string.online_subtitle)
             }
         }
         uiState.isScanning -> stringResource(R.string.status_updating)

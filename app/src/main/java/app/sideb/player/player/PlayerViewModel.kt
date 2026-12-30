@@ -1168,7 +1168,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "проверьте подключение к интернету"
 
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "источник вернул ошибку (возможно, ограничение региона)"
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "поток временно недоступен"
 
             PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
             PlaybackException.ERROR_CODE_IO_NO_PERMISSION,

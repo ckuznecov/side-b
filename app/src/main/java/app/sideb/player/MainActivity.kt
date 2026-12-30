@@ -332,27 +332,6 @@ private fun SideBApp(
                     onToggleShortTracks = libraryViewModel::setShowShortTracks,
                     onToggleAmoledMode = libraryViewModel::setAmoledMode,
                     onToggleDynamicColors = libraryViewModel::setDynamicColorsEnabled,
-                    onSaveHitmosBaseUrl = { rawUrl ->
-                        libraryViewModel.setHitmosBaseUrl(rawUrl) { saved ->
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(
-                                    message = context.getString(R.string.snackbar_mirror_saved, saved),
-                                    duration = SnackbarDuration.Short
-                                )
-                            }
-                        }
-                    },
-                    onResetHitmosBaseUrl = {
-                        libraryViewModel.resetHitmosBaseUrl()
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.snackbar_mirror_reset),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
-                    },
                     onOnlineQueryChange = onlineSearchViewModel::onQueryChange,
                     onOnlineSearchSubmit = { onlineSearchViewModel.search() },
                     onOnlineRefresh = onlineSearchViewModel::refreshCurrentSearch,

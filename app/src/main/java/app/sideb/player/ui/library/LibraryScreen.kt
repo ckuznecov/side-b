@@ -144,8 +144,6 @@ fun LibraryScreen(
     onToggleShortTracks: (Boolean) -> Unit,
     onToggleAmoledMode: (Boolean) -> Unit,
     onToggleDynamicColors: (Boolean) -> Unit,
-    onSaveHitmosBaseUrl: (String) -> Unit,
-    onResetHitmosBaseUrl: () -> Unit,
     onOnlineQueryChange: (String) -> Unit,
     onOnlineSearchSubmit: () -> Unit,
     onOnlineRefresh: () -> Unit,
@@ -180,7 +178,6 @@ fun LibraryScreen(
     var showFolderSheet by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
     var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
-    var showMirrorDialog by rememberSaveable { mutableStateOf(false) }
     var actionMenuTrack by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
@@ -376,8 +373,7 @@ fun LibraryScreen(
                         onPlayOnlineTracks(onlineState.results, index, onlineSourceId)
                     },
                     onDownloadTrack = onDownloadOnlineTrack,
-                    onCancelDownload = onCancelOnlineDownload,
-                    onOpenMirrorSettings = { showMirrorDialog = true }
+                    onCancelDownload = onCancelOnlineDownload
                 )
             } else {
                 val pullRefreshState = rememberPullToRefreshState()
@@ -429,7 +425,6 @@ fun LibraryScreen(
                                 equalizerHardwareInfo = playbackState.equalizerHardwareInfo,
                                 amoledMode = uiState.amoledMode,
                                 dynamicColorsEnabled = uiState.dynamicColorsEnabled,
-                                hitmosBaseUrl = uiState.hitmosBaseUrl,
                                 recentCount = uiState.recentlyPlayedTracks.size,
                                 mostPlayedCount = uiState.mostPlayedTracks.size,
                                 listState = settingsListState,
@@ -443,7 +438,6 @@ fun LibraryScreen(
                                 onSetGaplessEnabled = onSetGaplessEnabled,
                                 onToggleAmoledMode = onToggleAmoledMode,
                                 onToggleDynamicColors = onToggleDynamicColors,
-                                onOpenMirrorDialog = { showMirrorDialog = true },
                                 onClearRecentHistory = onClearRecentHistory,
                                 onClearPlayStats = onClearPlayStats
                             )
@@ -757,21 +751,6 @@ fun LibraryScreen(
             onReset = onResetEqualizer,
             onOpenSystemEqualizer = onOpenSystemEqualizer,
             onDismiss = { showEqualizerSheet = false }
-        )
-    }
-
-    if (showMirrorDialog) {
-        HitmosMirrorDialog(
-            currentUrl = uiState.hitmosBaseUrl,
-            onSave = { url ->
-                showMirrorDialog = false
-                onSaveHitmosBaseUrl(url)
-            },
-            onReset = {
-                showMirrorDialog = false
-                onResetHitmosBaseUrl()
-            },
-            onDismiss = { showMirrorDialog = false }
         )
     }
 
