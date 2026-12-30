@@ -51,7 +51,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,13 +62,12 @@ import androidx.compose.ui.unit.dp
 import app.sideb.player.R
 import app.sideb.player.data.PlaylistSummary
 import app.sideb.player.data.Track
-import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.ui.components.PlaylistArtMosaic
 import app.sideb.player.ui.components.SideBIcons
+import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
-import coil.compose.AsyncImage
 
 @Composable
 fun PlaylistNameDialog(
@@ -203,7 +201,7 @@ fun DeletePlaylistDialog(
                 onClick = onConfirm,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFB73B42),
+                    containerColor = SideBColors.ErrorAction,
                     contentColor = Color.White
                 )
             ) {
@@ -463,7 +461,7 @@ fun PlaylistActionsSheet(
             SheetActionRow(
                 icon = SideBIcons.DeleteOutline,
                 label = stringResource(R.string.action_delete),
-                tint = Color(0xFFE57373),
+                tint = SideBColors.Error,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDelete()
@@ -589,7 +587,7 @@ fun AddTracksPickerSheet(
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredTracks, key = { it.stableKey }) { track ->
+                    items(filteredTracks, key = { it.id }) { track ->
                         val isSelected = track.stableKey in selectedKeys
                         Row(
                             modifier = Modifier
@@ -711,13 +709,9 @@ fun PlaylistThumbnail(
             modifier = Modifier.size(20.dp)
         )
         if (previewTrack != null) {
-            AsyncImage(
-                model = remember(previewTrack.stableKey) {
-                    TrackArtwork(previewTrack.contentUri, previewTrack.albumId)
-                },
-                contentDescription = null,
+            TrackArtworkImage(
+                track = previewTrack,
                 imageLoader = imageLoader,
-                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         }

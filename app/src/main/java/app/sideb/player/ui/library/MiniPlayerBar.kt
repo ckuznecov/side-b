@@ -37,11 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -49,12 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.R
-import app.sideb.player.data.TrackArtwork
 import app.sideb.player.player.PlaybackUiState
 import app.sideb.player.ui.components.SideBIcons
+import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
-import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -226,31 +224,14 @@ fun MiniPlayerBar(
                             tint = SideBColors.TextMuted,
                             modifier = Modifier.size(19.dp)
                         )
-                        if (state.isCurrentTrackOnline) {
-                            val remoteArt = state.currentArtworkUri
-                            if (remoteArt != null) {
-                                AsyncImage(
-                                    model = remoteArt,
-                                    contentDescription = null,
-                                    imageLoader = imageLoader,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        } else {
-                            val uri = state.currentTrackUri
-                            if (uri != null) {
-                                AsyncImage(
-                                    model = remember(uri, state.currentAlbumId) {
-                                        TrackArtwork(uri, state.currentAlbumId)
-                                    },
-                                    contentDescription = null,
-                                    imageLoader = imageLoader,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
+                        TrackArtworkImage(
+                            isOnline = state.isCurrentTrackOnline,
+                            trackUri = state.currentTrackUri,
+                            albumId = state.currentAlbumId,
+                            artworkUri = state.currentArtworkUri,
+                            imageLoader = imageLoader,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))

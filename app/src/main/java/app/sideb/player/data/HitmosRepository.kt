@@ -243,10 +243,4 @@ class HitmosRepository {
         }
         return -1
     }
-
-    companion object {
-        // Временные мосты для совместимости между этапами рефакторинга (удаляются на финальном этапе)
-        const val USER_AGENT = SideBNetwork.USER_AGENT
-        fun buildTrackFileName(track: OnlineTrack): String = TrackDownloader.buildTrackFileName(track)
-    }
 }

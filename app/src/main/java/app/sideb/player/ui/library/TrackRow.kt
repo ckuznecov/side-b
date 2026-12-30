@@ -28,14 +28,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,14 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.R
 import app.sideb.player.data.Track
-import app.sideb.player.data.TrackArtwork
 import app.sideb.player.data.formatDuration
 import app.sideb.player.ui.components.AnimatedEqIndicator
 import app.sideb.player.ui.components.SideBIcons
+import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.components.TrackCoverThumb
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
-import coil.compose.AsyncImage
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -105,25 +102,11 @@ fun TrackRow(
                 tint = SideBColors.TextMuted.copy(alpha = 0.7f),
                 modifier = Modifier.size(21.dp)
             )
-            if (track.isOnline) {
-                if (!track.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = track.artworkUrl,
-                        contentDescription = null,
-                        imageLoader = imageLoader,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            } else {
-                AsyncImage(
-                    model = remember(track.stableKey) { TrackArtwork(track.contentUri, track.albumId) },
-                    contentDescription = null,
-                    imageLoader = imageLoader,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            TrackArtworkImage(
+                track = track,
+                imageLoader = imageLoader,
+                modifier = Modifier.fillMaxSize()
+            )
             if (isCurrent) {
                 Box(
                     modifier = Modifier
@@ -361,7 +344,7 @@ fun TrackActionsSheet(
                     TrackActionRow(
                         icon = SideBIcons.DeleteOutline,
                         label = stringResource(R.string.action_remove_from_favorites),
-                        tint = Color(0xFFE57373),
+                        tint = SideBColors.Error,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onRemoveFromFavorites()
@@ -381,7 +364,7 @@ fun TrackActionsSheet(
                     TrackActionRow(
                         icon = SideBIcons.DeleteOutline,
                         label = stringResource(R.string.action_remove_from_playlist),
-                        tint = Color(0xFFE57373),
+                        tint = SideBColors.Error,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onRemoveFromPlaylist()
@@ -415,7 +398,7 @@ fun TrackActionsSheet(
                 TrackActionRow(
                     icon = SideBIcons.VisibilityOff,
                     label = stringResource(R.string.action_hide_track),
-                    tint = Color(0xFFE57373),
+                    tint = SideBColors.Error,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onHideTrack()

@@ -75,8 +75,6 @@ fun YandexImportSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
-    val clipboardManager = LocalClipboardManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -142,205 +140,21 @@ fun YandexImportSheet(
                         }
                     )
 
-                    if (state.selectedSource == MusicImportSource.YANDEX) {
-                        OutlinedTextField(
-                            value = state.urlInput,
-                            onValueChange = onUrlChange,
-                            singleLine = true,
-                            placeholder = {
-                                Text(
-                                    text = "https://music.yandex.ru/playlists/…",
-                                    color = SideBColors.TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingIcon = {
-                                if (state.urlInput.isNotEmpty()) {
-                                    IconButton(onClick = { onUrlChange("") }) {
-                                        Icon(
-                                            imageVector = SideBIcons.Close,
-                                            contentDescription = null,
-                                            tint = SideBColors.TextSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else {
-                                    TextButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val clipText = clipboardManager.getText()?.text.orEmpty().trim()
-                                            if (clipText.isNotEmpty()) {
-                                                onUrlChange(clipText)
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 10.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.yandex_import_paste),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = SideBColors.Accent
-                                        )
-                                    }
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    keyboardController?.hide()
-                                    onStartImport()
-                                }
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = SideBColors.TextPrimary,
-                                unfocusedTextColor = SideBColors.TextPrimary,
-                                focusedBorderColor = SideBColors.Accent,
-                                unfocusedBorderColor = SideBColors.Outline,
-                                cursorColor = SideBColors.Accent,
-                                focusedContainerColor = SideBColors.Background,
-                                unfocusedContainerColor = SideBColors.Background
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        if (state.stage == YandexImportStage.ERROR && !state.errorMessage.isNullOrBlank()) {
-                            ImportErrorBanner(state.errorMessage)
-                        }
-
-                        Text(
-                            text = stringResource(R.string.yandex_import_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SideBColors.TextSecondary
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Button(
-                            onClick = {
-                                keyboardController?.hide()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onStartImport()
-                            },
-                            enabled = state.urlInput.trim().length >= 8,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SideBColors.Accent,
-                                contentColor = SideBColors.OnAccent,
-                                disabledContainerColor = SideBColors.SurfaceElevated,
-                                disabledContentColor = SideBColors.TextMuted
-                            )
-                        ) {
-                            Text(
-                                text = stringResource(R.string.yandex_import_action_start),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = state.vkUrlInput,
-                            onValueChange = onVkUrlChange,
-                            singleLine = true,
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.vk_import_url_placeholder),
-                                    color = SideBColors.TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingIcon = {
-                                if (state.vkUrlInput.isNotEmpty()) {
-                                    IconButton(onClick = { onVkUrlChange("") }) {
-                                        Icon(
-                                            imageVector = SideBIcons.Close,
-                                            contentDescription = null,
-                                            tint = SideBColors.TextSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else {
-                                    TextButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val clipText = clipboardManager.getText()?.text.orEmpty().trim()
-                                            if (clipText.isNotEmpty()) {
-                                                onVkUrlChange(clipText)
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 10.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.yandex_import_paste),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = SideBColors.Accent
-                                        )
-                                    }
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    keyboardController?.hide()
-                                    onStartVkImport()
-                                }
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = SideBColors.TextPrimary,
-                                unfocusedTextColor = SideBColors.TextPrimary,
-                                focusedBorderColor = SideBColors.Accent,
-                                unfocusedBorderColor = SideBColors.Outline,
-                                cursorColor = SideBColors.Accent,
-                                focusedContainerColor = SideBColors.Background,
-                                unfocusedContainerColor = SideBColors.Background
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        if (state.stage == YandexImportStage.ERROR && !state.errorMessage.isNullOrBlank()) {
-                            ImportErrorBanner(state.errorMessage)
-                        }
-
-                        Text(
-                            text = stringResource(R.string.vk_import_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SideBColors.TextSecondary
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Button(
-                            onClick = {
-                                keyboardController?.hide()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onStartVkImport()
-                            },
-                            enabled = state.vkUrlInput.trim().length >= 8,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SideBColors.Accent,
-                                contentColor = SideBColors.OnAccent,
-                                disabledContainerColor = SideBColors.SurfaceElevated,
-                                disabledContentColor = SideBColors.TextMuted
-                            )
-                        ) {
-                            Text(
-                                text = stringResource(R.string.yandex_import_action_start),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+                    val isYandex = state.selectedSource == MusicImportSource.YANDEX
+                    ImportUrlInputSection(
+                        value = if (isYandex) state.urlInput else state.vkUrlInput,
+                        placeholder = if (isYandex) {
+                            "https://music.yandex.ru/playlists/…"
+                        } else {
+                            stringResource(R.string.vk_import_url_placeholder)
+                        },
+                        hint = stringResource(
+                            if (isYandex) R.string.yandex_import_hint else R.string.vk_import_hint
+                        ),
+                        errorMessage = if (state.stage == YandexImportStage.ERROR) state.errorMessage else null,
+                        onValueChange = if (isYandex) onUrlChange else onVkUrlChange,
+                        onStart = if (isYandex) onStartImport else onStartVkImport
+                    )
                 }
 
                 YandexImportStage.LOADING_PLAYLIST -> {
@@ -443,11 +257,11 @@ fun YandexImportSheet(
                                 .weight(1f)
                                 .height(48.dp),
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, Color(0xFF6B3A3E))
+                            border = BorderStroke(1.dp, SideBColors.ErrorOutline)
                         ) {
                             Text(
                                 text = stringResource(R.string.yandex_import_action_stop),
-                                color = Color(0xFFFFA8A8),
+                                color = SideBColors.ErrorSoft,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -620,6 +434,119 @@ fun YandexImportSheet(
 }
 
 @Composable
+private fun ImportUrlInputSection(
+    value: String,
+    placeholder: String,
+    hint: String,
+    errorMessage: String?,
+    onValueChange: (String) -> Unit,
+    onStart: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val clipboardManager = LocalClipboardManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        placeholder = {
+            Text(
+                text = placeholder,
+                color = SideBColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        imageVector = SideBIcons.Close,
+                        contentDescription = null,
+                        tint = SideBColors.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val clipText = clipboardManager.getText()?.text.orEmpty().trim()
+                        if (clipText.isNotEmpty()) {
+                            onValueChange(clipText)
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.yandex_import_paste),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SideBColors.Accent
+                    )
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                keyboardController?.hide()
+                onStart()
+            }
+        ),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = SideBColors.TextPrimary,
+            unfocusedTextColor = SideBColors.TextPrimary,
+            focusedBorderColor = SideBColors.Accent,
+            unfocusedBorderColor = SideBColors.Outline,
+            cursorColor = SideBColors.Accent,
+            focusedContainerColor = SideBColors.Background,
+            unfocusedContainerColor = SideBColors.Background
+        ),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    if (!errorMessage.isNullOrBlank()) {
+        ImportErrorBanner(errorMessage)
+    }
+
+    Text(
+        text = hint,
+        style = MaterialTheme.typography.bodyMedium,
+        color = SideBColors.TextSecondary
+    )
+
+    Spacer(modifier = Modifier.height(2.dp))
+
+    Button(
+        onClick = {
+            keyboardController?.hide()
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onStart()
+        },
+        enabled = value.trim().length >= 8,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = SideBColors.Accent,
+            contentColor = SideBColors.OnAccent,
+            disabledContainerColor = SideBColors.SurfaceElevated,
+            disabledContentColor = SideBColors.TextMuted
+        )
+    ) {
+        Text(
+            text = stringResource(R.string.yandex_import_action_start),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
 private fun ImportSourceSwitcher(
     selected: MusicImportSource,
     onSelect: (MusicImportSource) -> Unit
@@ -681,14 +608,14 @@ private fun ImportErrorBanner(message: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF332022))
-            .border(0.75.dp, Color(0xFF6B3A3E), RoundedCornerShape(14.dp))
+            .background(SideBColors.ErrorContainer)
+            .border(0.75.dp, SideBColors.ErrorOutline, RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFFFFD0D0)
+            color = SideBColors.OnErrorContainer
         )
     }
 }

@@ -55,8 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.R
-import app.sideb.player.data.HitmosRepository
 import app.sideb.player.data.OnlineTrack
+import app.sideb.player.data.TrackDownloader
 import app.sideb.player.data.formatDuration
 import app.sideb.player.data.normalizeTrackMatchKey
 import app.sideb.player.player.PlaybackUiState
@@ -267,7 +267,7 @@ fun OnlineSearchContent(
                             downloadedFileNamesLower,
                             downloadedArtistTitleLower
                         ) {
-                            val expectedFile = HitmosRepository.buildTrackFileName(track)
+                            val expectedFile = TrackDownloader.buildTrackFileName(track)
                                 .lowercase(Locale.ROOT)
                             expectedFile in downloadedFileNamesLower ||
                                 (matchKey.isNotEmpty() && matchKey in downloadedArtistTitleLower)
@@ -594,7 +594,7 @@ private fun OnlineTrackRow(
                     Text(
                         text = downloadState.message,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFE57373),
+                        color = SideBColors.Error,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -688,12 +688,12 @@ private fun OnlineTrackRow(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF332022))
+                        .background(SideBColors.ErrorContainer)
                 ) {
                     Icon(
                         imageVector = SideBIcons.Download,
                         contentDescription = stringResource(R.string.online_action_download),
-                        tint = Color(0xFFFFA8A8),
+                        tint = SideBColors.ErrorSoft,
                         modifier = Modifier.size(18.dp)
                     )
                 }
