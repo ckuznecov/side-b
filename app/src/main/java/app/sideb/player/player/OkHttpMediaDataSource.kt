@@ -130,6 +130,7 @@ class OkHttpMediaDataSource(
         val hostLower = dataSpec.uri.host.orEmpty().lowercase()
         val referer = when {
             hostLower.contains("zvyki.com") -> "https://zvyki.com/"
+            hostLower.contains("musify.club") -> "https://musify.club/"
             hostLower.contains("hitmos.") -> "https://rus.hitmos.fm/"
             else -> null
         }

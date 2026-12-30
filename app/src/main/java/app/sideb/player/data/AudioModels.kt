@@ -28,7 +28,8 @@ data class Track(
 
 enum class OnlineTrackSource(val idPrefix: Long) {
     HITMOS(1L),
-    ZVYKI(2L);
+    ZVYKI(2L),
+    MUSIFY(3L);
 
     companion object {
         fun fromName(name: String?): OnlineTrackSource {
