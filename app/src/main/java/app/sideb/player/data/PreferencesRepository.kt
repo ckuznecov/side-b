@@ -62,7 +62,9 @@ data class LibraryPreferences(
     val dynamicColorsEnabled: Boolean = true,
     val recentTrackKeys: List<String> = emptyList(),
     val trackPlayCounts: Map<String, Int> = emptyMap(),
-    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL
+    val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
+    val lastUpdateCheckMs: Long = 0L,
+    val skippedUpdateVersionCode: Long = 0L
 )
 
 class PreferencesRepository(context: Context) {
@@ -95,6 +97,8 @@ class PreferencesRepository(context: Context) {
         val RECENT_TRACK_KEYS_JSON = stringPreferencesKey("recent_track_keys_json")
         val TRACK_PLAY_COUNTS_JSON = stringPreferencesKey("track_play_counts_json")
         val HITMOS_BASE_URL = stringPreferencesKey("hitmos_base_url")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val SKIPPED_UPDATE_VERSION_CODE = longPreferencesKey("skipped_update_version_code")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
@@ -129,7 +133,9 @@ class PreferencesRepository(context: Context) {
             dynamicColorsEnabled = prefs[Keys.DYNAMIC_COLORS_ENABLED] ?: true,
             recentTrackKeys = decodeRecentTrackKeys(prefs[Keys.RECENT_TRACK_KEYS_JSON]),
             trackPlayCounts = decodeTrackPlayCounts(prefs[Keys.TRACK_PLAY_COUNTS_JSON]),
-            hitmosBaseUrl = normalizeHitmosBaseUrl(prefs[Keys.HITMOS_BASE_URL])
+            hitmosBaseUrl = normalizeHitmosBaseUrl(prefs[Keys.HITMOS_BASE_URL]),
+            lastUpdateCheckMs = (prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L).coerceAtLeast(0L),
+            skippedUpdateVersionCode = (prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] ?: 0L).coerceAtLeast(0L)
         )
     }
 
@@ -145,6 +151,26 @@ class PreferencesRepository(context: Context) {
 
     suspend fun readHitmosBaseUrl(): String {
         return preferencesFlow.first().hitmosBaseUrl
+    }
+
+    suspend fun readLastUpdateCheckMs(): Long {
+        return preferencesFlow.first().lastUpdateCheckMs
+    }
+
+    suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun readSkippedUpdateVersionCode(): Long {
+        return preferencesFlow.first().skippedUpdateVersionCode
+    }
+
+    suspend fun setSkippedUpdateVersionCode(versionCode: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] = versionCode.coerceAtLeast(0L)
+        }
     }
 
     suspend fun saveAllowedFolders(folders: Set<String>) {

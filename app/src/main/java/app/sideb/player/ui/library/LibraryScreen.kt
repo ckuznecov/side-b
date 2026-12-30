@@ -131,6 +131,10 @@ fun LibraryScreen(
     onOpenMostPlayed: () -> Unit,
     onClearRecentHistory: () -> Unit,
     onClearPlayStats: () -> Unit,
+    appVersionName: String,
+    isCheckingUpdate: Boolean,
+    availableUpdateVersionName: String?,
+    onCheckUpdates: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onClosePlaylist: () -> Unit,
     onCreatePlaylist: (String, String?) -> Unit,
@@ -435,6 +439,9 @@ fun LibraryScreen(
                                 dynamicColorsEnabled = uiState.dynamicColorsEnabled,
                                 recentCount = uiState.recentlyPlayedTracks.size,
                                 mostPlayedCount = uiState.mostPlayedTracks.size,
+                                appVersionName = appVersionName,
+                                isCheckingUpdate = isCheckingUpdate,
+                                availableUpdateVersionName = availableUpdateVersionName,
                                 listState = settingsListState,
                                 onOpenFolders = onOpenSettingsFolders,
                                 onOpenWhitelist = { showFolderSheet = true },
@@ -447,7 +454,8 @@ fun LibraryScreen(
                                 onToggleAmoledMode = onToggleAmoledMode,
                                 onToggleDynamicColors = onToggleDynamicColors,
                                 onClearRecentHistory = onClearRecentHistory,
-                                onClearPlayStats = onClearPlayStats
+                                onClearPlayStats = onClearPlayStats,
+                                onCheckUpdates = onCheckUpdates
                             )
                         }
 
@@ -1311,7 +1319,7 @@ private fun HistoryStatsTracksContent(
     onShuffleAll: () -> Unit,
     onClearAction: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavoriteTrack: (Track) -> Unit,
+    onToggleFavorite: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1584,7 +1592,7 @@ private fun CustomPlaylistTracksContent(
     onShuffle: () -> Unit,
     onOpenAddTracks: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavoriteTrack: (Track) -> Unit,
+    onToggleFavorite: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit,
     onRemoveTrack: (Track, Int) -> Unit,
     onMoveTrack: (Int, Int) -> Unit
@@ -2032,7 +2040,7 @@ private fun TracksListContent(
     onShuffleAll: () -> Unit,
     onOpenSort: () -> Unit,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavoriteTrack: (Track) -> Unit,
+    onToggleFavorite: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -2446,7 +2454,7 @@ private fun SearchContent(
     imageLoader: ImageLoader,
     listState: LazyListState,
     onPlayTrackAt: (Int) -> Unit,
-    onToggleFavoriteTrack: (Track) -> Unit,
+    onToggleFavorite: (Track) -> Unit,
     onOpenTrackMenu: (Track) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current

@@ -68,6 +68,9 @@ fun SettingsContent(
     dynamicColorsEnabled: Boolean,
     recentCount: Int,
     mostPlayedCount: Int,
+    appVersionName: String,
+    isCheckingUpdate: Boolean,
+    availableUpdateVersionName: String?,
     listState: LazyListState,
     onOpenFolders: () -> Unit,
     onOpenWhitelist: () -> Unit,
@@ -80,7 +83,8 @@ fun SettingsContent(
     onToggleAmoledMode: (Boolean) -> Unit,
     onToggleDynamicColors: (Boolean) -> Unit,
     onClearRecentHistory: () -> Unit,
-    onClearPlayStats: () -> Unit
+    onClearPlayStats: () -> Unit,
+    onCheckUpdates: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -355,6 +359,48 @@ fun SettingsContent(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onClearPlayStats()
+                    }
+                )
+            }
+        }
+
+        item(key = "section_app_update") {
+            val hasUpdate = !availableUpdateVersionName.isNullOrBlank()
+            val updateSubtitle = when {
+                isCheckingUpdate -> stringResource(R.string.settings_update_checking)
+                hasUpdate -> stringResource(
+                    R.string.settings_update_available,
+                    availableUpdateVersionName.orEmpty()
+                )
+                else -> stringResource(R.string.settings_update_version, appVersionName)
+            }
+            SettingsSection(title = stringResource(R.string.settings_section_app)) {
+                SettingsActionRow(
+                    icon = SideBIcons.Download,
+                    title = stringResource(R.string.settings_check_updates_title),
+                    subtitle = updateSubtitle,
+                    accentIcon = hasUpdate || isCheckingUpdate,
+                    subtitleAccent = hasUpdate,
+                    enabled = !isCheckingUpdate,
+                    trailing = {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                color = SideBColors.Accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = SideBIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = SideBColors.TextMuted,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCheckUpdates()
                     }
                 )
             }

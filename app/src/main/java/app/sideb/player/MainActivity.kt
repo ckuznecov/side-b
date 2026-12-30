@@ -82,10 +82,12 @@ import app.sideb.player.data.normalizeTrackMatchKey
 import app.sideb.player.player.PlayerViewModel
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.library.AddToPlaylistSheet
+import app.sideb.player.ui.library.AppUpdateViewModel
 import app.sideb.player.ui.library.LibraryScreen
 import app.sideb.player.ui.library.LibraryViewModel
 import app.sideb.player.ui.library.OnlineSearchViewModel
 import app.sideb.player.ui.library.PlaylistNameDialog
+import app.sideb.player.ui.library.UpdateDialog
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
 import app.sideb.player.ui.theme.SideBTheme
@@ -113,13 +115,15 @@ class MainActivity : ComponentActivity() {
 private fun SideBApp(
     libraryViewModel: LibraryViewModel = viewModel(),
     playerViewModel: PlayerViewModel = viewModel(),
-    onlineSearchViewModel: OnlineSearchViewModel = viewModel()
+    onlineSearchViewModel: OnlineSearchViewModel = viewModel(),
+    appUpdateViewModel: AppUpdateViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val onlineState by onlineSearchViewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
     val imageLoader = remember(context) { context.imageLoader }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -154,6 +158,7 @@ private fun SideBApp(
 
     LaunchedEffect(Unit) {
         libraryViewModel.onPermissionStatusChanged(hasAudioPermission(context))
+        appUpdateViewModel.autoCheckIfNeeded()
     }
 
     LaunchedEffect(
@@ -202,6 +207,16 @@ private fun SideBApp(
         }
     }
 
+    LaunchedEffect(appUpdateViewModel) {
+        appUpdateViewModel.messageEvents.collectLatest { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -210,6 +225,7 @@ private fun SideBApp(
                 if (granted) {
                     libraryViewModel.onResumeRescanIfNeeded()
                 }
+                appUpdateViewModel.onResume(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -267,6 +283,10 @@ private fun SideBApp(
                             )
                         }
                     },
+                    appVersionName = updateState.installedVersionName,
+                    isCheckingUpdate = updateState.isChecking,
+                    availableUpdateVersionName = updateState.availableUpdate?.versionName,
+                    onCheckUpdates = appUpdateViewModel::onManualCheckClick,
                     onOpenPlaylist = libraryViewModel::openPlaylist,
                     onClosePlaylist = libraryViewModel::closePlaylist,
                     onCreatePlaylist = { name, initialTrackKey ->
@@ -592,6 +612,18 @@ private fun SideBApp(
                     )
                 }
             }
+        }
+
+        if (updateState.showDialog && updateState.availableUpdate != null) {
+            UpdateDialog(
+                state = updateState,
+                onStartDownload = { appUpdateViewModel.startDownloadAndInstall(context) },
+                onCancelDownload = appUpdateViewModel::cancelDownload,
+                onOpenInstallPermission = { appUpdateViewModel.openInstallPermissionSettings(context) },
+                onInstallNow = { appUpdateViewModel.installDownloadedUpdate(context) },
+                onSkipVersion = appUpdateViewModel::skipCurrentUpdate,
+                onDismiss = appUpdateViewModel::dismissDialog
+            )
         }
     }
 }

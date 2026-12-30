@@ -195,6 +195,33 @@
     <string name="folder_sheet_selected_summary">Выбрано: %1$d из %2$d · %3$s</string>
     <string name="folder_sheet_empty">На устройстве пока не найдено папок с аудио</string>
 
+    <string name="settings_section_app">Приложение</string>
+    <string name="settings_check_updates_title">Проверить обновления</string>
+    <string name="settings_update_version">Версия %1$s</string>
+    <string name="settings_update_checking">Проверяем обновления…</string>
+    <string name="settings_update_available">Доступна версия %1$s</string>
+    <string name="update_dialog_title">Доступно обновление %1$s</string>
+    <string name="update_dialog_downloading_title">Загрузка обновления</string>
+    <string name="update_dialog_ready_title">Обновление готово</string>
+    <string name="update_dialog_permission_title">Нужно разрешение</string>
+    <string name="update_dialog_error_title">Ошибка обновления</string>
+    <string name="update_dialog_versions">%1$s → %2$s</string>
+    <string name="update_dialog_whats_new">Что нового</string>
+    <string name="update_dialog_default_notes">Свежая сборка с исправлениями и улучшениями.</string>
+    <string name="update_dialog_preparing">Подготовка загрузки…</string>
+    <string name="update_dialog_permission_body">Чтобы обновить Side B прямо из приложения, Android просит один раз разрешить установку из этого источника. После включения переключателя просто вернись назад.</string>
+    <string name="update_dialog_ready_body">Файл обновления загружен и проверен. Нажми «Установить», чтобы обновить приложение.</string>
+    <string name="update_dialog_keep_data_note">Плейлисты, избранное, история и настройки сохранятся.</string>
+    <string name="update_error_generic">Не удалось загрузить обновление. Попробуй позже.</string>
+    <string name="update_up_to_date">Установлена последняя версия (%1$s)</string>
+    <string name="update_not_published">Обновления пока не опубликованы</string>
+    <string name="update_installer_open_error">Не удалось открыть установщик обновлений</string>
+    <string name="update_action_update">Обновить</string>
+    <string name="update_action_later">Позже</string>
+    <string name="update_action_skip">Пропустить</string>
+    <string name="update_action_install">Установить</string>
+    <string name="update_action_open_settings">Открыть настройки</string>
+
     <plurals name="tracks_count">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>
