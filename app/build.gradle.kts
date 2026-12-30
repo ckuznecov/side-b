@@ -8,12 +8,34 @@ android {
     namespace = "app.sideb.player"
     compileSdk = 35
 
+    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    val keystorePath = System.getenv("SIGNING_KEYSTORE_FILE")
+    val keystorePassword = System.getenv("SIGNING_KEYSTORE_PASSWORD")
+    val keyAliasName = System.getenv("SIGNING_KEY_ALIAS")
+    val keyPasswordValue = System.getenv("SIGNING_KEY_PASSWORD")
+    val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
+        !keystorePassword.isNullOrBlank() &&
+        !keyAliasName.isNullOrBlank() &&
+        !keyPasswordValue.isNullOrBlank() &&
+        file(keystorePath).exists()
+
     defaultConfig {
         applicationId = "app.sideb.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.2.0"
+        versionCode = if (ciRunNumber != null && ciRunNumber > 0) 100 + ciRunNumber else 7
+        versionName = if (ciRunNumber != null && ciRunNumber > 0) "1.2.$ciRunNumber" else "1.2.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasName
+                keyPassword = keyPasswordValue
+            }
+        }
     }
 
     buildTypes {
@@ -24,6 +46,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
