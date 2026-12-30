@@ -633,6 +633,24 @@ private fun SideBApp(
                     )
                 }
 
+                if (showVkWebViewDialog) {
+                    VkMusicWebViewDialog(
+                        initialInput = yandexImportState.vkUrlInput,
+                        onTracksCollected = { title, entries ->
+                            showVkWebViewDialog = false
+                            showYandexImportSheet = true
+                            yandexImportViewModel.startImportFromEntries(
+                                playlistTitle = title,
+                                tracks = entries,
+                                localTracks = uiState.visibleTracks,
+                                favoriteTrackKeys = uiState.favoriteTrackKeys,
+                                favoriteMatchKeys = uiState.favoriteMatchKeys
+                            )
+                        },
+                        onDismiss = { showVkWebViewDialog = false }
+                    )
+                }
+
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
@@ -681,24 +699,6 @@ private fun SideBApp(
                     onlineSearchViewModel.search(query)
                 },
                 onDismiss = { showYandexImportSheet = false }
-            )
-        }
-
-        if (showVkWebViewDialog) {
-            VkMusicWebViewDialog(
-                initialInput = yandexImportState.vkUrlInput,
-                onTracksCollected = { title, entries ->
-                    showVkWebViewDialog = false
-                    showYandexImportSheet = true
-                    yandexImportViewModel.startImportFromEntries(
-                        playlistTitle = title,
-                        tracks = entries,
-                        localTracks = uiState.visibleTracks,
-                        favoriteTrackKeys = uiState.favoriteTrackKeys,
-                        favoriteMatchKeys = uiState.favoriteMatchKeys
-                    )
-                },
-                onDismiss = { showVkWebViewDialog = false }
             )
         }
 
