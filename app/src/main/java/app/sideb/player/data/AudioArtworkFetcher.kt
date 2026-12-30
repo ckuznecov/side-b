@@ -83,13 +83,11 @@ object ArtworkDiskCache {
         }
 
         val scheme = trackUri.scheme?.lowercase(Locale.ROOT)
-        val extracted = if (scheme == "http" || scheme == "https") {
-            loadRemoteImage(trackUri, targetPx)
-        } else if (highRes) {
-            loadViaMetadataRetriever(context, trackUri, targetPx)
+        val extracted: Bitmap = when {
+            scheme == "http" || scheme == "https" -> loadRemoteImage(trackUri, targetPx)
+            highRes -> loadViaMetadataRetriever(context, trackUri, targetPx)
                 ?: loadViaMediaStore(context, trackUri, targetPx)
-        } else {
-            loadViaMediaStore(context, trackUri, targetPx)
+            else -> loadViaMediaStore(context, trackUri, targetPx)
                 ?: loadViaMetadataRetriever(context, trackUri, targetPx)
         } ?: return null
 
