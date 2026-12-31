@@ -75,6 +75,7 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackCoverThumb
 import app.sideb.player.ui.components.formatTotalCollectionDuration
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import coil.ImageLoader
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -115,8 +116,8 @@ internal fun QuickStartCarousel(
                 val isCurrent = playbackState.currentTrackKey == track.stableKey
                 Column(
                     modifier = Modifier
-                        .width(106.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .width(108.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onPlayAt(index)
@@ -124,27 +125,27 @@ internal fun QuickStartCarousel(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(106.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .size(108.dp)
+                            .clip(RoundedCornerShape(14.dp))
                     ) {
                         TrackCoverThumb(
                             track = track,
                             imageLoader = imageLoader,
                             modifier = Modifier.fillMaxSize(),
-                            cornerRadius = 16.dp,
-                            iconSize = 28.dp
+                            cornerRadius = 14.dp,
+                            iconSize = 26.dp
                         )
                         if (isCurrent) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color(0x880B0C10)),
+                                    .background(Color(0x990C0C0E)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedEqIndicator(
                                     isPlaying = playbackState.isPlaying,
                                     color = SideBColors.Accent,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         } else {
@@ -154,8 +155,7 @@ internal fun QuickStartCarousel(
                                     .padding(7.dp)
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(SideBColors.Background.copy(alpha = 0.78f))
-                                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.8f), CircleShape),
+                                    .background(SideBColors.Background.copy(alpha = 0.80f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -206,22 +206,23 @@ internal fun EditorialCollectionHeader(
     val durationLabel = remember(tracks) { formatTotalCollectionDuration(tracks) }
     val subtitle = if (durationLabel.isNotEmpty()) "$countLabel · $durationLabel" else countLabel
     val canShuffle = tracks.size >= 2
+    val cardShape = RoundedCornerShape(18.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(cardShape)
+            .background(SideBColors.SurfaceCard)
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        SideBColors.Accent.copy(alpha = 0.16f),
-                        SideBColors.SurfaceCard,
-                        SideBColors.SurfaceCard
+                        SideBColors.Accent.copy(alpha = 0.14f),
+                        Color.Transparent
                     )
                 )
             )
-            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
+            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), cardShape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -233,8 +234,8 @@ internal fun EditorialCollectionHeader(
                 tracks = tracks,
                 imageLoader = imageLoader,
                 fallbackIcon = fallbackIcon,
-                modifier = Modifier.size(84.dp),
-                cornerRadius = 18.dp,
+                modifier = Modifier.size(78.dp),
+                cornerRadius = 13.dp,
                 accentGradient = true
             )
 
@@ -252,7 +253,7 @@ internal fun EditorialCollectionHeader(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = SideBTextStyles.monoTime,
                     color = SideBColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -269,7 +270,7 @@ internal fun EditorialCollectionHeader(
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(SideBColors.Accent)
                     .clickable(enabled = tracks.isNotEmpty()) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -299,13 +300,8 @@ internal fun EditorialCollectionHeader(
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(SideBColors.SurfaceElevated)
-                    .border(
-                        0.75.dp,
-                        if (canShuffle) SideBColors.Accent.copy(alpha = 0.4f) else SideBColors.Outline,
-                        CircleShape
-                    )
                     .clickable(enabled = canShuffle) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onShuffle()
@@ -346,9 +342,9 @@ internal fun ScanErrorBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(SideBColors.ErrorContainer)
-            .border(0.75.dp, SideBColors.ErrorOutline, RoundedCornerShape(14.dp))
+            .border(0.75.dp, SideBColors.ErrorOutline, RoundedCornerShape(12.dp))
             .clickable(onClick = onRetry)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +402,7 @@ internal fun TracksListContent(
                 start = 8.dp,
                 end = if (showFastScroller) 20.dp else 8.dp,
                 top = 4.dp,
-                bottom = 20.dp
+                bottom = 22.dp
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -434,9 +430,8 @@ internal fun TracksListContent(
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(SideBColors.SurfaceElevated)
-                                    .border(0.75.dp, SideBColors.Outline, CircleShape)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onOpenSort()
@@ -466,8 +461,8 @@ internal fun TracksListContent(
                     ) {
                         Row(
                             modifier = Modifier
-                                .height(42.dp)
-                                .clip(CircleShape)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     if (canShuffle) SideBColors.Accent else SideBColors.SurfaceCard
                                 )
@@ -475,7 +470,7 @@ internal fun TracksListContent(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onShuffleAll()
                                 }
-                                .padding(horizontal = 18.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -483,9 +478,9 @@ internal fun TracksListContent(
                                 imageVector = SideBIcons.Shuffle,
                                 contentDescription = null,
                                 tint = if (canShuffle) SideBColors.OnAccent else SideBColors.TextMuted,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(7.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.action_shuffle),
                                 style = MaterialTheme.typography.labelMedium,
@@ -497,15 +492,19 @@ internal fun TracksListContent(
 
                         Row(
                             modifier = Modifier
-                                .height(42.dp)
-                                .clip(CircleShape)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(SideBColors.SurfaceCard)
-                                .border(0.75.dp, SideBColors.Outline, CircleShape)
+                                .border(
+                                    0.75.dp,
+                                    SideBColors.Outline.copy(alpha = 0.65f),
+                                    RoundedCornerShape(12.dp)
+                                )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onOpenSort()
                                 }
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -583,7 +582,7 @@ private fun TrackFastScroller(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
 
-    val thumbHeight = 46.dp
+    val thumbHeight = 44.dp
     val thumbHeightPx = with(density) { thumbHeight.toPx() }
 
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -641,18 +640,18 @@ private fun TrackFastScroller(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 36.dp)
+                    .padding(end = 34.dp)
                     .offset { IntOffset(0, thumbOffsetY) }
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(SideBColors.Accent)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = bubbleText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SideBTextStyles.monoTime,
+                    fontWeight = FontWeight.Bold,
                     color = SideBColors.OnAccent,
                     maxLines = 1
                 )
@@ -696,9 +695,9 @@ private fun TrackFastScroller(
                     .align(Alignment.TopEnd)
                     .padding(end = 4.dp)
                     .offset { IntOffset(0, thumbOffsetY) }
-                    .width(if (isDragging) 6.dp else 4.dp)
+                    .width(if (isDragging) 5.dp else 3.5.dp)
                     .height(thumbHeight)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(3.dp))
                     .background(
                         if (isDragging) {
                             SideBColors.Accent
@@ -722,30 +721,24 @@ internal fun FoldersListContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(folders, key = { it.path }) { folder ->
-            val countLabel = pluralStringResource(
-                R.plurals.tracks_count,
-                folder.trackCount,
-                folder.trackCount
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 68.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .heightIn(min = 64.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(SideBColors.SurfaceCard)
-                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.75f), RoundedCornerShape(18.dp))
                     .clickable { onOpenFolder(folder) }
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(SideBColors.AccentDim),
                     contentAlignment = Alignment.Center
                 ) {
@@ -753,7 +746,7 @@ internal fun FoldersListContent(
                         imageVector = SideBIcons.FolderOpen,
                         contentDescription = null,
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -768,54 +761,57 @@ internal fun FoldersListContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = folder.path,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SideBColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Text(
-                            text = " · $countLabel",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SideBColors.TextMuted,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    Text(
+                        text = folder.path,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SideBColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SideBColors.SurfaceElevated)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = folder.trackCount.toString(),
+                        style = SideBTextStyles.monoTime,
+                        color = SideBColors.TextPrimary,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 Icon(
                     imageVector = SideBIcons.ChevronRight,
                     contentDescription = null,
                     tint = SideBColors.TextMuted,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
 
         item(key = "configure_whitelist_footer") {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             OutlinedButton(
                 onClick = onOpenWhitelist,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-                shape = CircleShape,
-                border = BorderStroke(0.75.dp, SideBColors.Outline)
+                    .height(46.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.75.dp, SideBColors.Outline.copy(alpha = 0.75f))
             ) {
                 Icon(
                     imageVector = SideBIcons.Tune,
                     contentDescription = null,
                     tint = SideBColors.Accent,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -863,7 +859,7 @@ internal fun SearchContent(
                         imageVector = SideBIcons.Search,
                         contentDescription = null,
                         tint = SideBColors.TextMuted,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                     Text(
                         text = stringResource(R.string.search_empty_prompt),
@@ -895,7 +891,7 @@ internal fun SearchContent(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 20.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 itemsIndexed(
@@ -943,7 +939,7 @@ internal fun ScanningPlaceholder() {
             CircularProgressIndicator(
                 color = SideBColors.Accent,
                 strokeWidth = 2.5.dp,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(30.dp)
             )
             Text(
                 text = stringResource(R.string.status_scanning),
@@ -972,10 +968,10 @@ internal fun EmptyLibraryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(SideBColors.SurfaceCard)
-                .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(24.dp))
-                .padding(24.dp),
+                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -991,11 +987,11 @@ internal fun EmptyLibraryCard(
                 color = SideBColors.TextSecondary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Button(
                 onClick = onAction,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 46.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SideBColors.Accent,
                     contentColor = SideBColors.OnAccent

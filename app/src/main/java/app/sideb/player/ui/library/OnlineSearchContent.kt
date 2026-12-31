@@ -64,6 +64,7 @@ import app.sideb.player.ui.components.AnimatedEqIndicator
 import app.sideb.player.ui.components.ShimmerBox
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import java.util.Locale
@@ -111,7 +112,7 @@ fun OnlineSearchContent(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (onlineState.recentQueries.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,10 +122,9 @@ fun OnlineSearchContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = stringResource(R.string.online_recent_searches_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SideBColors.TextPrimary
+                                    text = stringResource(R.string.online_recent_searches_title).uppercase(),
+                                    style = SideBTextStyles.monoBadge,
+                                    color = SideBColors.TextSecondary
                                 )
                                 TextButton(
                                     onClick = {
@@ -149,15 +149,14 @@ fun OnlineSearchContent(
                                 onlineState.recentQueries.forEach { queryText ->
                                     Row(
                                         modifier = Modifier
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(SideBColors.SurfaceCard)
-                                            .border(0.75.dp, SideBColors.Outline, CircleShape)
                                             .clickable {
                                                 keyboardController?.hide()
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSelectRecentQuery(queryText)
                                             }
-                                            .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                                            .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -177,7 +176,7 @@ fun OnlineSearchContent(
                                         Box(
                                             modifier = Modifier
                                                 .size(22.dp)
-                                                .clip(CircleShape)
+                                                .clip(RoundedCornerShape(6.dp))
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     onRemoveRecentQuery(queryText)
@@ -246,7 +245,7 @@ fun OnlineSearchContent(
                         start = 8.dp,
                         end = 8.dp,
                         top = 4.dp,
-                        bottom = 20.dp
+                        bottom = 22.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -312,7 +311,7 @@ private fun OnlineShimmerPlaceholderList() {
         modifier = Modifier.fillMaxSize(),
         userScrollEnabled = false,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(8) { index ->
             val titleFraction = when (index % 3) {
@@ -329,25 +328,25 @@ private fun OnlineShimmerPlaceholderList() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ShimmerBox(
-                    modifier = Modifier.size(50.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(9.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth(titleFraction)
-                            .height(14.dp),
-                        shape = RoundedCornerShape(7.dp)
+                            .height(13.dp),
+                        shape = RoundedCornerShape(6.dp)
                     )
                     ShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth(artistFraction)
-                            .height(11.dp),
-                        shape = RoundedCornerShape(6.dp)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(5.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -377,27 +376,27 @@ private fun OnlineSearchInputRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(48.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .height(44.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(SideBColors.SurfaceCard)
-                .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
-                .padding(start = 14.dp, end = 2.dp),
+                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                .padding(start = 12.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = SideBIcons.Search,
                 contentDescription = null,
                 tint = SideBColors.Accent,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
                         text = stringResource(R.string.online_search_hint),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = SideBColors.TextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -407,7 +406,7 @@ private fun OnlineSearchInputRow(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = SideBColors.TextPrimary
                     ),
                     cursorBrush = SolidColor(SideBColors.Accent),
@@ -420,13 +419,13 @@ private fun OnlineSearchInputRow(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = { onQueryChange("") },
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Icon(
                         imageVector = SideBIcons.Close,
                         contentDescription = null,
                         tint = SideBColors.TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -435,23 +434,18 @@ private fun OnlineSearchInputRow(
         val canSearch = query.trim().length >= 2 && !isLoading
         Box(
             modifier = Modifier
-                .height(48.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (canSearch) SideBColors.Accent else SideBColors.SurfaceElevated)
-                .border(
-                    0.75.dp,
-                    if (canSearch) SideBColors.Accent else SideBColors.Outline,
-                    RoundedCornerShape(16.dp)
-                )
+                .height(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (canSearch) SideBColors.Accent else SideBColors.SurfaceCard)
                 .clickable(enabled = !isLoading, onClick = onSubmit)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
                     color = SideBColors.Accent,
                     strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             } else {
                 Text(
@@ -479,33 +473,50 @@ private fun OnlineTrackRow(
     onDownloadClick: () -> Unit,
     onCancelDownload: () -> Unit
 ) {
-    val rowShape = RoundedCornerShape(14.dp)
-    val containerColor = if (isCurrent) SideBColors.Accent.copy(alpha = 0.11f) else Color.Transparent
-    val borderColor = if (isCurrent) SideBColors.Accent.copy(alpha = 0.28f) else Color.Transparent
+    val rowShape = RoundedCornerShape(12.dp)
+    val containerColor = if (isCurrent) SideBColors.SurfaceCard else Color.Transparent
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(rowShape)
             .background(containerColor)
-            .border(0.75.dp, borderColor, rowShape)
             .clickable(onClick = onPreviewClick)
-            .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = if (isCurrent) 6.dp else 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (isCurrent) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(SideBColors.Accent)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .background(SideBColors.SurfaceElevated)
-                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                .border(
+                    width = 0.5.dp,
+                    color = if (isCurrent) {
+                        SideBColors.Accent.copy(alpha = 0.45f)
+                    } else {
+                        SideBColors.Outline.copy(alpha = 0.55f)
+                    },
+                    shape = RoundedCornerShape(9.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = SideBIcons.MusicNote,
                 contentDescription = null,
-                tint = SideBColors.TextMuted.copy(alpha = 0.7f),
-                modifier = Modifier.size(21.dp)
+                tint = SideBColors.TextMuted.copy(alpha = 0.65f),
+                modifier = Modifier.size(20.dp)
             )
             if (!track.imageUrl.isNullOrBlank()) {
                 AsyncImage(
@@ -520,13 +531,13 @@ private fun OnlineTrackRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xA60B0C10)),
+                        .background(Color(0xB30C0C0E)),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedEqIndicator(
                         isPlaying = isPlaying,
                         color = SideBColors.Accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -558,8 +569,15 @@ private fun OnlineTrackRow(
                 )
                 if (track.durationMs > 0L) {
                     Text(
-                        text = " · ${formatDuration(track.durationMs)}",
+                        text = " · ",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = SideBColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = formatDuration(track.durationMs),
+                        style = SideBTextStyles.monoTime,
                         color = SideBColors.TextMuted,
                         maxLines = 1,
                         softWrap = false
@@ -575,7 +593,7 @@ private fun OnlineTrackRow(
                     }
                     Text(
                         text = stringResource(R.string.online_downloading_label, percent),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = SideBTextStyles.monoMicro,
                         color = SideBColors.Accent,
                         maxLines = 1
                     )
@@ -584,7 +602,7 @@ private fun OnlineTrackRow(
                 is OnlineDownloadState.Downloaded -> {
                     Text(
                         text = stringResource(R.string.online_downloaded_badge),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = SideBTextStyles.monoMicro,
                         color = SideBColors.Accent,
                         maxLines = 1
                     )
@@ -604,7 +622,7 @@ private fun OnlineTrackRow(
                     if (isAlreadyInLibrary) {
                         Text(
                             text = stringResource(R.string.online_in_library_badge),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = SideBTextStyles.monoMicro,
                             color = SideBColors.TextMuted,
                             maxLines = 1
                         )
@@ -615,7 +633,7 @@ private fun OnlineTrackRow(
 
         IconButton(
             onClick = onToggleFavorite,
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.size(40.dp)
         ) {
             Icon(
                 imageVector = if (isFavorite) SideBIcons.Favorite else SideBIcons.FavoriteBorder,
@@ -624,8 +642,8 @@ private fun OnlineTrackRow(
                 } else {
                     stringResource(R.string.tab_favorites)
                 },
-                tint = if (isFavorite) SideBColors.Accent else SideBColors.TextMuted.copy(alpha = 0.72f),
-                modifier = Modifier.size(19.dp)
+                tint = if (isFavorite) SideBColors.Accent else SideBColors.TextMuted.copy(alpha = 0.65f),
+                modifier = Modifier.size(18.dp)
             )
         }
 
@@ -635,7 +653,7 @@ private fun OnlineTrackRow(
             is OnlineDownloadState.Downloading -> {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(SideBColors.AccentDim)
                         .clickable(onClick = onCancelDownload),
@@ -646,21 +664,21 @@ private fun OnlineTrackRow(
                             progress = { downloadState.progress.coerceIn(0f, 1f) },
                             color = SideBColors.Accent,
                             trackColor = SideBColors.Outline,
-                            strokeWidth = 2.2.dp,
-                            modifier = Modifier.size(22.dp)
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
                         )
                     } else {
                         CircularProgressIndicator(
                             color = SideBColors.Accent,
-                            strokeWidth = 2.2.dp,
-                            modifier = Modifier.size(22.dp)
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Icon(
                         imageVector = SideBIcons.Close,
                         contentDescription = stringResource(R.string.action_cancel),
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(11.dp)
+                        modifier = Modifier.size(10.dp)
                     )
                 }
             }
@@ -668,7 +686,7 @@ private fun OnlineTrackRow(
             is OnlineDownloadState.Downloaded -> {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(SideBColors.AccentDim),
                     contentAlignment = Alignment.Center
@@ -677,7 +695,7 @@ private fun OnlineTrackRow(
                         imageVector = SideBIcons.Check,
                         contentDescription = stringResource(R.string.online_downloaded_badge),
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -686,7 +704,7 @@ private fun OnlineTrackRow(
                 IconButton(
                     onClick = onDownloadClick,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(SideBColors.ErrorContainer)
                 ) {
@@ -694,7 +712,7 @@ private fun OnlineTrackRow(
                         imageVector = SideBIcons.Download,
                         contentDescription = stringResource(R.string.online_action_download),
                         tint = SideBColors.ErrorSoft,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -703,7 +721,7 @@ private fun OnlineTrackRow(
                 IconButton(
                     onClick = onDownloadClick,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(
                             if (isAlreadyInLibrary) SideBColors.SurfaceElevated else SideBColors.AccentDim
@@ -713,7 +731,7 @@ private fun OnlineTrackRow(
                         imageVector = if (isAlreadyInLibrary) SideBIcons.Check else SideBIcons.Download,
                         contentDescription = stringResource(R.string.online_action_download),
                         tint = if (isAlreadyInLibrary) SideBColors.TextSecondary else SideBColors.Accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -730,17 +748,17 @@ private fun OnlineInfoCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(SideBColors.SurfaceCard)
-            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.75f), RoundedCornerShape(22.dp))
+            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
             .padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(SideBColors.AccentDim),
             contentAlignment = Alignment.Center
         ) {
@@ -748,7 +766,7 @@ private fun OnlineInfoCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = SideBColors.Accent,
-                modifier = Modifier.size(23.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
         Text(
@@ -781,9 +799,9 @@ private fun OnlineErrorCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(SideBColors.SurfaceCard)
-                .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(24.dp))
+                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -805,8 +823,8 @@ private fun OnlineErrorCard(
                 onClick = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(16.dp),
+                    .heightIn(min = 46.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SideBColors.Accent,
                     contentColor = SideBColors.OnAccent
