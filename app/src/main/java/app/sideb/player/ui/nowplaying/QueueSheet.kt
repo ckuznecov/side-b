@@ -69,6 +69,7 @@ import app.sideb.player.ui.components.AnimatedEqIndicator
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import coil.ImageLoader
 import kotlinx.coroutines.launch
 
@@ -124,7 +125,7 @@ fun QueueSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Box(
             modifier = Modifier
@@ -148,17 +149,17 @@ fun QueueSheet(
                             style = MaterialTheme.typography.headlineSmall,
                             color = SideBColors.TextPrimary
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         val positionText = if (currentIndex in queue.indices) {
-                            "Трек ${currentIndex + 1} из ${queue.size}"
+                            "${currentIndex + 1} / ${queue.size}"
                         } else {
-                            "Всего: ${queue.size}"
+                            "${queue.size}"
                         }
-                        val shuffleSuffix = if (shuffleEnabled) " · перемешано" else ""
+                        val shuffleSuffix = if (shuffleEnabled) " · SHUFFLE" else ""
                         Text(
                             text = "$positionText$shuffleSuffix",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SideBColors.TextSecondary,
+                            style = SideBTextStyles.monoTime,
+                            color = if (shuffleEnabled) SideBColors.Accent else SideBColors.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -175,7 +176,7 @@ fun QueueSheet(
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = SideBColors.Outline)
+                HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (localQueue.isEmpty()) {
@@ -255,7 +256,7 @@ fun QueueSheet(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(SideBColors.ErrorDismissBackground)
                                             .padding(horizontal = 20.dp),
                                         contentAlignment = Alignment.CenterEnd
@@ -264,7 +265,7 @@ fun QueueSheet(
                                             imageVector = SideBIcons.DeleteOutline,
                                             contentDescription = "Убрать из очереди",
                                             tint = SideBColors.ErrorDismissIcon,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(21.dp)
                                         )
                                     }
                                 }
@@ -376,7 +377,7 @@ fun QueueSheet(
                     containerColor = SideBColors.SurfaceElevated,
                     contentColor = SideBColors.TextPrimary,
                     actionColor = SideBColors.Accent,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
         }
@@ -393,39 +394,52 @@ private fun QueueItemRow(
     onSelect: () -> Unit,
     dragHandleModifier: Modifier
 ) {
+    val rowShape = RoundedCornerShape(12.dp)
     val containerColor = when {
         isDragging -> SideBColors.SurfaceElevated
-        isCurrent -> SideBColors.Accent.copy(alpha = 0.12f)
+        isCurrent -> SideBColors.SurfaceRecessed
         else -> Color.Transparent
     }
-    val borderColor = when {
-        isDragging -> SideBColors.Accent
-        isCurrent -> SideBColors.Accent.copy(alpha = 0.30f)
-        else -> Color.Transparent
-    }
+    val borderColor = if (isDragging) SideBColors.Accent else Color.Transparent
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(rowShape)
             .background(containerColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(14.dp))
+            .border(0.75.dp, borderColor, rowShape)
             .clickable(onClick = onSelect)
-            .padding(start = 8.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = if (isCurrent) 6.dp else 8.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (isCurrent) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(SideBColors.Accent)
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+        }
+
+        val thumbShape = RoundedCornerShape(9.dp)
         Box(
             modifier = Modifier
                 .size(46.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(SideBColors.SurfaceCard)
-                .border(1.dp, SideBColors.Outline, RoundedCornerShape(11.dp)),
+                .clip(thumbShape)
+                .background(SideBColors.SurfaceElevated)
+                .border(
+                    0.5.dp,
+                    if (isCurrent) SideBColors.Accent.copy(alpha = 0.45f) else SideBColors.Outline.copy(alpha = 0.55f),
+                    thumbShape
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = SideBIcons.MusicNote,
                 contentDescription = null,
-                tint = SideBColors.TextMuted,
+                tint = SideBColors.TextMuted.copy(alpha = 0.65f),
                 modifier = Modifier.size(19.dp)
             )
             TrackArtworkImage(
@@ -440,7 +454,7 @@ private fun QueueItemRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0x990E0F12)),
+                        .background(Color(0xB30C0C0E)),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedEqIndicator(
@@ -476,13 +490,22 @@ private fun QueueItemRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Text(
-                    text = " · ${formatDuration(item.durationMs)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SideBColors.TextMuted,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                if (item.durationMs > 0L) {
+                    Text(
+                        text = " · ",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SideBColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = formatDuration(item.durationMs),
+                        style = SideBTextStyles.monoTime,
+                        color = SideBColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
@@ -490,15 +513,15 @@ private fun QueueItemRow(
 
         Box(
             modifier = dragHandleModifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = SideBIcons.DragHandle,
                 contentDescription = "Перетащить трек в очереди",
                 tint = if (isDragging) SideBColors.Accent else SideBColors.TextSecondary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
     }

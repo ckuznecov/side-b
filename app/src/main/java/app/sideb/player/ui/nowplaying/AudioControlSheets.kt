@@ -57,6 +57,7 @@ import app.sideb.player.player.SleepTimerMode
 import app.sideb.player.player.SleepTimerState
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -80,7 +81,7 @@ fun SleepTimerSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -103,16 +104,13 @@ fun SleepTimerSheet(
 
             if (sleepTimer.isActive) {
                 Spacer(modifier = Modifier.height(14.dp))
+                val bannerShape = RoundedCornerShape(12.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(bannerShape)
                         .background(SideBColors.AccentDim)
-                        .border(
-                            1.dp,
-                            SideBColors.Accent.copy(alpha = 0.45f),
-                            RoundedCornerShape(16.dp)
-                        )
+                        .border(0.75.dp, SideBColors.Accent.copy(alpha = 0.45f), bannerShape)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -121,7 +119,7 @@ fun SleepTimerSheet(
                         imageVector = SideBIcons.Bedtime,
                         contentDescription = null,
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                     val activeText = when {
                         sleepTimer.isFadingOut -> stringResource(R.string.sleep_timer_fading)
@@ -138,7 +136,7 @@ fun SleepTimerSheet(
                     }
                     Text(
                         text = activeText,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = SideBTextStyles.monoTime,
                         fontWeight = FontWeight.SemiBold,
                         color = SideBColors.Accent,
                         maxLines = 1,
@@ -149,7 +147,7 @@ fun SleepTimerSheet(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = SideBColors.Outline)
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
             Spacer(modifier = Modifier.height(12.dp))
 
             val presets = listOf(
@@ -195,23 +193,30 @@ fun SleepTimerSheet(
                 }
 
                 val isEotSelected = sleepTimer.mode == SleepTimerMode.END_OF_TRACK
+                val eotShape = RoundedCornerShape(12.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isEotSelected) SideBColors.SurfaceElevated else SideBColors.Background)
+                        .heightIn(min = 52.dp)
+                        .clip(eotShape)
+                        .background(
+                            if (isEotSelected) SideBColors.SurfaceElevated else SideBColors.SurfaceRecessed
+                        )
                         .border(
-                            1.dp,
-                            if (isEotSelected) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
-                            RoundedCornerShape(16.dp)
+                            0.75.dp,
+                            if (isEotSelected) {
+                                SideBColors.Accent.copy(alpha = 0.5f)
+                            } else {
+                                SideBColors.Outline.copy(alpha = 0.5f)
+                            },
+                            eotShape
                         )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectEndOfTrack()
                             onDismiss()
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -226,7 +231,7 @@ fun SleepTimerSheet(
                             imageVector = SideBIcons.Check,
                             contentDescription = null,
                             tint = SideBColors.Accent,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -242,9 +247,9 @@ fun SleepTimerSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, SideBColors.ErrorOutline)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, SideBColors.ErrorOutline)
                 ) {
                     Text(
                         text = stringResource(R.string.sleep_timer_cancel),
@@ -263,12 +268,13 @@ private fun SleepPresetTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tileShape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .height(54.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(SideBColors.Background)
-            .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+            .height(50.dp)
+            .clip(tileShape)
+            .background(SideBColors.SurfaceRecessed)
+            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.5f), tileShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -303,14 +309,14 @@ fun PlaybackSpeedControlContent(
         colors = SliderDefaults.colors(
             thumbColor = SideBColors.Accent,
             activeTrackColor = SideBColors.Accent,
-            inactiveTrackColor = SideBColors.Outline,
+            inactiveTrackColor = SideBColors.Outline.copy(alpha = 0.7f),
             activeTickColor = Color.Transparent,
             inactiveTickColor = Color.Transparent
         ),
         modifier = Modifier.fillMaxWidth()
     )
 
-    Spacer(modifier = Modifier.height(4.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -318,22 +324,23 @@ fun PlaybackSpeedControlContent(
     ) {
         QUICK_PLAYBACK_SPEEDS.forEach { presetSpeed ->
             val selected = abs(playbackSpeed - presetSpeed) < 0.02f
+            val chipShape = RoundedCornerShape(9.dp)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(chipShape)
                     .background(
                         if (selected) SideBColors.AccentDim else unselectedChipContainerColor
                     )
                     .border(
-                        1.dp,
+                        0.75.dp,
                         if (selected) {
                             SideBColors.Accent.copy(alpha = 0.5f)
                         } else {
-                            SideBColors.Outline
+                            SideBColors.Outline.copy(alpha = 0.55f)
                         },
-                        RoundedCornerShape(10.dp)
+                        chipShape
                     )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -343,7 +350,7 @@ fun PlaybackSpeedControlContent(
             ) {
                 Text(
                     text = formatPlaybackSpeed(presetSpeed),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = SideBTextStyles.monoTime,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) SideBColors.Accent else SideBColors.TextSecondary,
                     maxLines = 1
@@ -368,7 +375,7 @@ fun AudioSettingsSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -412,13 +419,13 @@ fun AudioSettingsSheet(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(SideBColors.AccentDim)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = formatPlaybackSpeed(audioSettings.playbackSpeed),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = SideBTextStyles.monoTime,
                             fontWeight = FontWeight.SemiBold,
                             color = SideBColors.Accent
                         )
@@ -427,16 +434,17 @@ fun AudioSettingsSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
             Spacer(modifier = Modifier.height(14.dp))
 
+            val panelShape = RoundedCornerShape(14.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(SideBColors.Background)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
-                    .padding(16.dp)
+                    .clip(panelShape)
+                    .background(SideBColors.SurfaceRecessed)
+                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.5f), panelShape)
+                    .padding(14.dp)
             ) {
                 PlaybackSpeedControlContent(
                     playbackSpeed = audioSettings.playbackSpeed,
@@ -469,7 +477,7 @@ fun EqualizerSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -507,12 +515,13 @@ fun EqualizerSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val toggleShape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.Background)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
+                    .clip(toggleShape)
+                    .background(SideBColors.SurfaceRecessed)
+                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.5f), toggleShape)
                     .clickable(enabled = hardwareInfo.isSupported) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSetEnabled(!audioSettings.equalizerEnabled)
@@ -561,27 +570,28 @@ fun EqualizerSheet(
                 ) {
                     items(BuiltInEqPreset.entries, key = { it.id }) { preset ->
                         val selected = audioSettings.equalizerPresetId == preset.id
+                        val chipShape = RoundedCornerShape(10.dp)
                         Box(
                             modifier = Modifier
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .height(36.dp)
+                                .clip(chipShape)
                                 .background(
-                                    if (selected) SideBColors.AccentDim else SideBColors.Background
+                                    if (selected) SideBColors.AccentDim else SideBColors.SurfaceRecessed
                                 )
                                 .border(
-                                    1.dp,
+                                    0.75.dp,
                                     if (selected) {
                                         SideBColors.Accent.copy(alpha = 0.55f)
                                     } else {
-                                        SideBColors.Outline
+                                        SideBColors.Outline.copy(alpha = 0.5f)
                                     },
-                                    RoundedCornerShape(12.dp)
+                                    chipShape
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectPreset(preset)
                                 }
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 13.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -595,17 +605,18 @@ fun EqualizerSheet(
 
                     if (isCustom) {
                         item(key = "preset_custom_chip") {
+                            val chipShape = RoundedCornerShape(10.dp)
                             Box(
                                 modifier = Modifier
-                                    .height(38.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .height(36.dp)
+                                    .clip(chipShape)
                                     .background(SideBColors.AccentDim)
                                     .border(
-                                        1.dp,
+                                        0.75.dp,
                                         SideBColors.Accent.copy(alpha = 0.55f),
-                                        RoundedCornerShape(12.dp)
+                                        chipShape
                                     )
-                                    .padding(horizontal = 14.dp),
+                                    .padding(horizontal = 13.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -623,14 +634,15 @@ fun EqualizerSheet(
 
                 val minMb = hardwareInfo.minLevelMb.toFloat()
                 val maxMb = hardwareInfo.maxLevelMb.toFloat().coerceAtLeast(minMb + 100f)
+                val deckShape = RoundedCornerShape(14.dp)
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(SideBColors.Background)
-                        .border(1.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
-                        .alpha(if (audioSettings.equalizerEnabled) 1f else 0.55f)
+                        .clip(deckShape)
+                        .background(SideBColors.SurfaceRecessed)
+                        .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.5f), deckShape)
+                        .alpha(if (audioSettings.equalizerEnabled) 1f else 0.52f)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -651,9 +663,9 @@ fun EqualizerSheet(
                         ) {
                             Text(
                                 text = band.label,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = SideBTextStyles.monoTime,
                                 color = SideBColors.TextSecondary,
-                                modifier = Modifier.width(62.dp),
+                                modifier = Modifier.width(64.dp),
                                 maxLines = 1
                             )
 
@@ -670,21 +682,21 @@ fun EqualizerSheet(
                                 colors = SliderDefaults.colors(
                                     thumbColor = SideBColors.Accent,
                                     activeTrackColor = SideBColors.Accent,
-                                    inactiveTrackColor = SideBColors.Outline
+                                    inactiveTrackColor = SideBColors.Outline.copy(alpha = 0.7f)
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
 
                             Text(
                                 text = dbText,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = SideBTextStyles.monoTime,
                                 fontWeight = FontWeight.Medium,
                                 color = if (abs(levelMb) > 0 && audioSettings.equalizerEnabled) {
                                     SideBColors.Accent
                                 } else {
                                     SideBColors.TextMuted
                                 },
-                                modifier = Modifier.width(56.dp),
+                                modifier = Modifier.width(58.dp),
                                 maxLines = 1
                             )
                         }
@@ -701,8 +713,8 @@ fun EqualizerSheet(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp),
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SideBColors.SurfaceElevated,
                     contentColor = SideBColors.TextPrimary

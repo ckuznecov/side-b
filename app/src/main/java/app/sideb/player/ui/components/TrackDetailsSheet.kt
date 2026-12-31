@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.sideb.player.data.formatDuration
 import app.sideb.player.data.formatFileSize
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 
 data class TrackDetailsInfo(
     val title: String,
@@ -49,7 +50,7 @@ fun TrackDetailsSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -64,43 +65,58 @@ fun TrackDetailsSheet(
                 color = SideBColors.TextPrimary
             )
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
             Spacer(modifier = Modifier.height(14.dp))
 
+            val cardShape = RoundedCornerShape(14.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(SideBColors.Background)
-                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .clip(cardShape)
+                    .background(SideBColors.SurfaceRecessed)
+                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.5f), cardShape)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DetailRow("Название", info.title.ifBlank { "Без названия" })
+                DetailDivider()
                 DetailRow("Исполнитель", info.artist.ifBlank { "Неизвестный исполнитель" })
+                DetailDivider()
                 DetailRow("Альбом", info.album.ifBlank { "Без альбома" })
-                DetailRow("Длительность", formatDuration(info.durationMs))
+                DetailDivider()
+                DetailRow("Длительность", formatDuration(info.durationMs), monoValue = true)
+                DetailDivider()
                 DetailRow("Папка", info.folderPath.ifBlank { "Неизвестно" })
-                DetailRow("Размер", formatFileSize(info.sizeBytes))
+                DetailDivider()
+                DetailRow("Размер", formatFileSize(info.sizeBytes), monoValue = true)
             }
         }
     }
 }
 
 @Composable
+private fun DetailDivider() {
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = SideBColors.Outline.copy(alpha = 0.45f)
+    )
+}
+
+@Composable
 private fun DetailRow(
     label: String,
-    value: String
+    value: String,
+    monoValue: Boolean = false
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
+            text = label.uppercase(),
+            style = SideBTextStyles.monoMicro,
             color = SideBColors.TextMuted
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (monoValue) SideBTextStyles.monoTime else MaterialTheme.typography.bodyMedium,
             color = SideBColors.TextPrimary
         )
     }
