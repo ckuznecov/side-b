@@ -78,13 +78,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.sideb.player.data.MusicSourceMode
 import app.sideb.player.data.normalizeTrackMatchKey
 import app.sideb.player.player.PlayerViewModel
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.library.AddToPlaylistSheet
 import app.sideb.player.ui.library.AppUpdateViewModel
 import app.sideb.player.ui.library.LibraryScreen
-import app.sideb.player.ui.library.LibraryTab
 import app.sideb.player.ui.library.LibraryViewModel
 import app.sideb.player.ui.library.OnlineSearchViewModel
 import app.sideb.player.ui.library.PlaylistNameDialog
@@ -282,14 +282,38 @@ private fun SideBApp(
                         libraryViewModel.rescanLibrary(showPullIndicator = showPullIndicator)
                     },
                     onSelectTab = libraryViewModel::selectTab,
-                    onOpenSettingsFolders = libraryViewModel::openSettingsFolders,
-                    onCloseSettingsFolders = libraryViewModel::closeSettingsFolders,
+                    onSelectMusicSource = libraryViewModel::selectMusicSource,
+                    onSelectMusicSubSection = libraryViewModel::selectMusicSubSection,
+                    onCombinedSearchQueryChange = libraryViewModel::onCombinedSearchQueryChange,
+                    onOpenHomeRecent = libraryViewModel::openHomeRecent,
+                    onOpenHomeMostPlayed = libraryViewModel::openHomeMostPlayed,
+                    onCloseHomeSubScreen = libraryViewModel::closeHomeSubScreen,
+                    onHomePrimaryPlay = {
+                        when {
+                            playbackState.hasActiveTrack -> playerViewModel.togglePlayPause()
+                            uiState.resumeTrack != null -> {
+                                val target = uiState.resumeTrack!!
+                                val pool = uiState.visibleTracks
+                                val idx = pool.indexOfFirst { it.stableKey == target.stableKey }
+                                if (idx >= 0) {
+                                    playerViewModel.playTracks(pool, idx, "home_resume")
+                                }
+                            }
+                            uiState.fallbackHomeTrack != null -> {
+                                val target = uiState.fallbackHomeTrack!!
+                                val pool = uiState.combinedTracks.ifEmpty { uiState.visibleTracks }
+                                val idx = pool.indexOfFirst { it.stableKey == target.stableKey }.coerceAtLeast(0)
+                                if (pool.isNotEmpty()) {
+                                    playerViewModel.playTracks(pool, idx, "home_start")
+                                }
+                            }
+                        }
+                    },
+                    onOpenMusicFolders = libraryViewModel::openMusicFolders,
                     onOpenFolder = libraryViewModel::openFolder,
                     onNavigateToFolder = libraryViewModel::navigateToFolder,
                     onCloseFolder = libraryViewModel::closeFolder,
-                    onOpenFavoritesPlaylist = libraryViewModel::openFavoritesPlaylist,
-                    onOpenRecentlyPlayed = libraryViewModel::openRecentlyPlayedPlaylist,
-                    onOpenMostPlayed = libraryViewModel::openMostPlayedPlaylist,
+                    onOpenFavoritesSection = libraryViewModel::openFavoritesSection,
                     onClearRecentHistory = {
                         libraryViewModel.clearRecentHistory()
                         showToast(context.getString(R.string.snackbar_history_cleared))
@@ -363,7 +387,7 @@ private fun SideBApp(
                     onToggleAmoledMode = libraryViewModel::setAmoledMode,
                     onToggleDynamicColors = libraryViewModel::setDynamicColorsEnabled,
                     onOnlineQueryChange = onlineSearchViewModel::onQueryChange,
-                    onOnlineSearchSubmit = { onlineSearchViewModel.search() },
+                    onOnlineSearchSubmit = { explicit -> onlineSearchViewModel.search(explicit) },
                     onOnlineSelectRecentQuery = { q -> onlineSearchViewModel.search(q) },
                     onOnlineRemoveRecentQuery = onlineSearchViewModel::removeRecentQuery,
                     onOnlineClearRecentQueries = onlineSearchViewModel::clearRecentQueries,
@@ -606,7 +630,7 @@ private fun SideBApp(
                         containerColor = SideBColors.SurfaceElevated,
                         contentColor = SideBColors.TextPrimary,
                         actionColor = SideBColors.Accent,
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                 }
             }
@@ -636,11 +660,11 @@ private fun SideBApp(
                 onReset = yandexImportViewModel::resetToInput,
                 onOpenFavorites = {
                     showYandexImportSheet = false
-                    libraryViewModel.openFavoritesPlaylist()
+                    libraryViewModel.openFavoritesSection()
                 },
                 onSearchNotFoundTrack = { entry ->
                     showYandexImportSheet = false
-                    libraryViewModel.selectTab(LibraryTab.ONLINE)
+                    libraryViewModel.selectMusicSource(MusicSourceMode.ONLINE)
                     val query = "${entry.artist} ${entry.title}".trim()
                     onlineSearchViewModel.search(query)
                 },
@@ -725,16 +749,16 @@ private fun PermissionOnboardingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(SideBColors.SurfaceCard)
-                        .border(1.dp, SideBColors.Outline, RoundedCornerShape(24.dp))
+                        .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(20.dp))
                         .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(SideBColors.AccentDim),
                         contentAlignment = Alignment.Center
                     ) {
@@ -762,9 +786,9 @@ private fun PermissionOnboardingScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(SideBColors.Background)
-                                .border(1.dp, SideBColors.Outline, RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SideBColors.SurfaceRecessed)
+                                .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(12.dp))
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -791,8 +815,8 @@ private fun PermissionOnboardingScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(18.dp),
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SideBColors.Accent,
                         contentColor = SideBColors.OnAccent
@@ -810,9 +834,9 @@ private fun PermissionOnboardingScreen(
                         onClick = onOpenSettings,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, SideBColors.Outline)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.75.dp, SideBColors.Outline)
                     ) {
                         Icon(
                             imageVector = SideBIcons.Settings,

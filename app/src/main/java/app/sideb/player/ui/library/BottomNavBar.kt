@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -62,41 +61,33 @@ fun SideBBottomNavBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SideBColors.Background.copy(alpha = 0.96f))
+            .background(SideBColors.Background.copy(alpha = 0.97f))
     ) {
         HorizontalDivider(
             thickness = 0.75.dp,
-            color = SideBColors.Outline.copy(alpha = 0.55f)
+            color = SideBColors.Outline.copy(alpha = 0.5f)
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             BottomNavItem(
-                label = stringResource(R.string.tab_tracks),
+                label = stringResource(R.string.tab_home),
+                icon = SideBIcons.Home,
+                selected = selectedTab == LibraryTab.HOME,
+                onClick = { onSelectTab(LibraryTab.HOME) },
+                modifier = Modifier.weight(1f)
+            )
+
+            BottomNavItem(
+                label = stringResource(R.string.tab_music),
                 icon = SideBIcons.QueueMusic,
-                selected = selectedTab == LibraryTab.TRACKS,
-                onClick = { onSelectTab(LibraryTab.TRACKS) },
-                modifier = Modifier.weight(1f)
-            )
-
-            BottomNavItem(
-                label = stringResource(R.string.tab_playlists),
-                icon = SideBIcons.PlaylistPlay,
-                selected = selectedTab == LibraryTab.PLAYLISTS,
-                onClick = { onSelectTab(LibraryTab.PLAYLISTS) },
-                modifier = Modifier.weight(1f)
-            )
-
-            BottomNavItem(
-                label = stringResource(R.string.tab_online),
-                icon = SideBIcons.Globe,
-                selected = selectedTab == LibraryTab.ONLINE,
-                onClick = { onSelectTab(LibraryTab.ONLINE) },
+                selected = selectedTab == LibraryTab.MUSIC,
+                onClick = { onSelectTab(LibraryTab.MUSIC) },
                 modifier = Modifier.weight(1f)
             )
 
@@ -121,33 +112,33 @@ private fun BottomNavItem(
 ) {
     val pillColor by animateColorAsState(
         targetValue = if (selected) SideBColors.AccentDim else Color.Transparent,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = 180),
         label = "nav_pill_color"
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) SideBColors.Accent else SideBColors.TextMuted,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = 180),
         label = "nav_content_color"
     )
     val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
-            .padding(vertical = 4.dp, horizontal = 2.dp),
+            .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
     ) {
         Box(
             modifier = Modifier
-                .width(50.dp)
+                .width(56.dp)
                 .height(30.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(10.dp))
                 .background(pillColor),
             contentAlignment = Alignment.Center
         ) {
@@ -191,7 +182,7 @@ fun BottomSearchBar(
     ) {
         HorizontalDivider(
             thickness = 0.75.dp,
-            color = SideBColors.Outline.copy(alpha = 0.7f)
+            color = SideBColors.Outline.copy(alpha = 0.65f)
         )
         Row(
             modifier = Modifier
@@ -204,21 +195,21 @@ fun BottomSearchBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SideBColors.Background)
-                    .border(1.dp, SideBColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                    .padding(start = 14.dp, end = 2.dp),
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SideBColors.SurfaceRecessed)
+                    .border(0.75.dp, SideBColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = SideBIcons.Search,
                     contentDescription = null,
                     tint = SideBColors.Accent,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(18.dp)
                 )
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(9.dp))
 
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
@@ -250,13 +241,13 @@ fun BottomSearchBar(
                 if (query.isNotEmpty()) {
                     IconButton(
                         onClick = { onQueryChange("") },
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Icon(
                             imageVector = SideBIcons.Close,
                             contentDescription = null,
                             tint = SideBColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -264,10 +255,9 @@ fun BottomSearchBar(
 
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(SideBColors.SurfaceElevated)
-                    .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(16.dp))
                     .clickable {
                         keyboardController?.hide()
                         onClose()
@@ -278,7 +268,7 @@ fun BottomSearchBar(
                     imageVector = SideBIcons.Close,
                     contentDescription = null,
                     tint = SideBColors.TextPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }

@@ -1,7 +1,6 @@
 package app.sideb.player.ui.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sideb.player.R
+import app.sideb.player.data.MusicSourceMode
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
 
@@ -41,33 +41,50 @@ fun LibraryTopBar(
     onRescan: () -> Unit,
     onRefreshOnline: () -> Unit
 ) {
-    val isFolderOpened = uiState.selectedTab == LibraryTab.SETTINGS && uiState.openedFolderPath != null
-    val isSettingsFoldersOpened = uiState.selectedTab == LibraryTab.SETTINGS &&
-        uiState.isSettingsFoldersOpen &&
-        !isFolderOpened
-    val isPlaylistOpened = uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.openedPlaylistId != null
-    val isOnlineTab = !uiState.isSearchActive && uiState.selectedTab == LibraryTab.ONLINE
-    val showBack = uiState.isSearchActive || isFolderOpened || isSettingsFoldersOpened || isPlaylistOpened
+    val isHomeSubScreen = uiState.selectedTab == LibraryTab.HOME &&
+        uiState.homeSubScreen != HomeSubScreen.OVERVIEW
+    val isFolderOpened = uiState.selectedTab == LibraryTab.MUSIC && uiState.openedFolderPath != null
+    val isPlaylistOpened = uiState.selectedTab == LibraryTab.MUSIC && uiState.openedPlaylistId != null
+    val isOnlineSourceView = !uiState.isSearchActive &&
+        uiState.selectedTab == LibraryTab.MUSIC &&
+        !isFolderOpened &&
+        !isPlaylistOpened &&
+        uiState.musicSubSection == MusicSubSection.ALL &&
+        uiState.musicSourceMode == MusicSourceMode.ONLINE
+    val isBothSourceView = !uiState.isSearchActive &&
+        uiState.selectedTab == LibraryTab.MUSIC &&
+        !isFolderOpened &&
+        !isPlaylistOpened &&
+        uiState.musicSubSection == MusicSubSection.ALL &&
+        uiState.musicSourceMode == MusicSourceMode.BOTH
+
+    val showBack = uiState.isSearchActive || isHomeSubScreen || isFolderOpened || isPlaylistOpened
     val isRootTab = !showBack
 
     val title = when {
         uiState.isSearchActive -> stringResource(R.string.search_title)
-        isOnlineTab -> stringResource(R.string.online_title)
+        isHomeSubScreen && uiState.homeSubScreen == HomeSubScreen.RECENT -> {
+            stringResource(R.string.recently_played_title)
+        }
+        isHomeSubScreen && uiState.homeSubScreen == HomeSubScreen.MOST_PLAYED -> {
+            stringResource(R.string.most_played_title)
+        }
         isFolderOpened && uiState.openedFolderName != null -> uiState.openedFolderName
-        isSettingsFoldersOpened -> stringResource(R.string.tab_folders)
-        uiState.selectedTab == LibraryTab.SETTINGS -> stringResource(R.string.tab_settings)
-        isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> stringResource(R.string.tab_favorites)
-        isPlaylistOpened && uiState.isOpenedPlaylistRecent -> stringResource(R.string.recently_played_title)
-        isPlaylistOpened && uiState.isOpenedPlaylistMostPlayed -> stringResource(R.string.most_played_title)
         isPlaylistOpened && uiState.openedPlaylistName != null -> uiState.openedPlaylistName
-        uiState.selectedTab == LibraryTab.PLAYLISTS -> stringResource(R.string.tab_playlists)
-        else -> stringResource(R.string.app_name)
+        uiState.selectedTab == LibraryTab.HOME -> stringResource(R.string.app_name)
+        uiState.selectedTab == LibraryTab.MUSIC -> stringResource(R.string.tab_music)
+        else -> stringResource(R.string.tab_settings)
     }
 
     val tracksLabel = pluralStringResource(
         R.plurals.tracks_count,
         uiState.visibleTracks.size,
         uiState.visibleTracks.size
+    )
+    val combinedLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        uiState.combinedTracks.size,
+        uiState.combinedTracks.size
     )
     val folderTracksLabel = pluralStringResource(
         R.plurals.tracks_count,
@@ -94,6 +111,16 @@ fun LibraryTopBar(
         uiState.favoriteTracks.size,
         uiState.favoriteTracks.size
     )
+    val recentCountLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        uiState.recentlyPlayedTracks.size,
+        uiState.recentlyPlayedTracks.size
+    )
+    val mostPlayedCountLabel = pluralStringResource(
+        R.plurals.tracks_count,
+        uiState.mostPlayedTracks.size,
+        uiState.mostPlayedTracks.size
+    )
     val searchResultsLabel = pluralStringResource(
         R.plurals.tracks_count,
         uiState.searchResults.size,
@@ -106,11 +133,11 @@ fun LibraryTopBar(
     )
 
     val subtitle = when {
-        isOnlineTab -> {
+        isOnlineSourceView -> {
             when (onlineState.status) {
                 OnlineSearchStatus.LOADING -> stringResource(R.string.online_status_searching)
                 OnlineSearchStatus.SUCCESS -> onlineResultsLabel
-                else -> stringResource(R.string.online_subtitle)
+                else -> stringResource(R.string.music_subtitle_online)
             }
         }
         uiState.isScanning -> stringResource(R.string.status_updating)
@@ -121,43 +148,59 @@ fun LibraryTopBar(
                 searchResultsLabel
             }
         }
+        isHomeSubScreen && uiState.homeSubScreen == HomeSubScreen.RECENT -> recentCountLabel
+        isHomeSubScreen && uiState.homeSubScreen == HomeSubScreen.MOST_PLAYED -> mostPlayedCountLabel
         isFolderOpened -> "$folderTracksLabel · ${uiState.openedFolderPath}"
-        isSettingsFoldersOpened -> {
-            val mode = if (uiState.whitelistConfigured) {
-                stringResource(R.string.status_whitelist)
-            } else {
-                stringResource(R.string.status_all_folders)
-            }
-            "$folderCountLabel · $mode"
-        }
-        uiState.selectedTab == LibraryTab.SETTINGS -> stringResource(R.string.settings_subtitle)
-        isPlaylistOpened && uiState.isOpenedPlaylistFavorites -> openedPlaylistTracksLabel
-        isPlaylistOpened && uiState.isOpenedPlaylistRecent -> openedPlaylistTracksLabel
-        isPlaylistOpened && uiState.isOpenedPlaylistMostPlayed -> openedPlaylistTracksLabel
         isPlaylistOpened -> "${stringResource(R.string.playlist_label)} · $openedPlaylistTracksLabel"
-        uiState.selectedTab == LibraryTab.PLAYLISTS -> {
-            "$playlistsCountLabel · ${stringResource(R.string.tab_favorites)}: $favoritesCountLabel"
+        uiState.selectedTab == LibraryTab.SETTINGS -> stringResource(R.string.settings_subtitle)
+        uiState.selectedTab == LibraryTab.HOME -> {
+            if (uiState.visibleTracks.isNotEmpty()) {
+                "$tracksLabel · ${stringResource(R.string.home_subtitle)}"
+            } else {
+                stringResource(R.string.home_subtitle)
+            }
         }
         else -> {
-            val folderSummary = if (uiState.whitelistConfigured) {
-                folderCountLabel
-            } else {
-                stringResource(R.string.status_all_folders)
+            when (uiState.musicSubSection) {
+                MusicSubSection.FAVORITES -> favoritesCountLabel
+                MusicSubSection.PLAYLISTS -> playlistsCountLabel
+                MusicSubSection.FOLDERS -> {
+                    val mode = if (uiState.whitelistConfigured) {
+                        stringResource(R.string.status_whitelist)
+                    } else {
+                        stringResource(R.string.status_all_folders)
+                    }
+                    "$folderCountLabel · $mode"
+                }
+                MusicSubSection.ALL -> {
+                    when (uiState.musicSourceMode) {
+                        MusicSourceMode.BOTH -> "$combinedLabel · ${stringResource(R.string.music_subtitle_both)}"
+                        MusicSourceMode.ONLINE -> stringResource(R.string.music_subtitle_online)
+                        MusicSourceMode.PHONE -> {
+                            val folderSummary = if (uiState.whitelistConfigured) {
+                                folderCountLabel
+                            } else {
+                                stringResource(R.string.status_all_folders)
+                            }
+                            "$tracksLabel · $folderSummary"
+                        }
+                    }
+                }
             }
-            "$tracksLabel · $folderSummary"
         }
     }
 
     val showLocalSearchButton = !uiState.isSearchActive &&
-        !isOnlineTab &&
-        (uiState.selectedTab != LibraryTab.SETTINGS || isSettingsFoldersOpened || isFolderOpened)
+        !isOnlineSourceView &&
+        !isBothSourceView &&
+        uiState.selectedTab != LibraryTab.SETTINGS
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Transparent)
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -166,7 +209,7 @@ fun LibraryTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBack) {
-                TopBarCircleButton(onClick = onBackClick) {
+                TopBarActionButton(onClick = onBackClick) {
                     Icon(
                         imageVector = SideBIcons.ArrowBack,
                         contentDescription = null,
@@ -206,7 +249,7 @@ fun LibraryTopBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (showLocalSearchButton) {
-                    TopBarCircleButton(onClick = onOpenSearch) {
+                    TopBarActionButton(onClick = onOpenSearch) {
                         Icon(
                             imageVector = SideBIcons.Search,
                             contentDescription = stringResource(R.string.search_title),
@@ -216,11 +259,11 @@ fun LibraryTopBar(
                     }
                 }
 
-                if (isOnlineTab) {
+                if (isOnlineSourceView) {
                     val canRefreshOnline = onlineState.lastSearchedQuery.isNotBlank() ||
                         onlineState.query.trim().length >= 2
                     if (canRefreshOnline || onlineState.isLoading) {
-                        TopBarCircleButton(
+                        TopBarActionButton(
                             onClick = onRefreshOnline,
                             enabled = !onlineState.isLoading
                         ) {
@@ -241,7 +284,7 @@ fun LibraryTopBar(
                         }
                     }
                 } else {
-                    TopBarCircleButton(onClick = onRescan) {
+                    TopBarActionButton(onClick = onRescan) {
                         if (uiState.isScanning) {
                             CircularProgressIndicator(
                                 color = SideBColors.Accent,
@@ -264,7 +307,7 @@ fun LibraryTopBar(
 }
 
 @Composable
-private fun TopBarCircleButton(
+private fun TopBarActionButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     content: @Composable () -> Unit
@@ -272,14 +315,13 @@ private fun TopBarCircleButton(
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(48.dp)
+        modifier = Modifier.size(44.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(SideBColors.SurfaceCard.copy(alpha = 0.82f))
-                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.8f), CircleShape),
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(SideBColors.SurfaceCard.copy(alpha = 0.85f)),
             contentAlignment = Alignment.Center
         ) {
             content()

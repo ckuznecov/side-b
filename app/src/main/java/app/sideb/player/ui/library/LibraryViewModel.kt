@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sideb.player.data.AudioFolder
 import app.sideb.player.data.MediaStoreScanner
+import app.sideb.player.data.MusicSourceMode
 import app.sideb.player.data.OnlineTrack
 import app.sideb.player.data.PlaylistSummary
 import app.sideb.player.data.Track
@@ -34,10 +35,15 @@ import java.text.Collator
 import java.util.Locale
 
 enum class LibraryTab {
-    TRACKS,
-    PLAYLISTS,
-    ONLINE,
+    HOME,
+    MUSIC,
     SETTINGS
+}
+
+enum class HomeSubScreen {
+    OVERVIEW,
+    RECENT,
+    MOST_PLAYED
 }
 
 data class LibraryUiState(
@@ -48,6 +54,7 @@ data class LibraryUiState(
     val scanErrorMessage: String? = null,
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
+    val combinedTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
     val favoriteOnlineTracks: List<OnlineTrack> = emptyList(),
     val favoriteOnlineTrackIds: Set<Long> = emptySet(),
@@ -55,6 +62,9 @@ data class LibraryUiState(
     val recentlyPlayedTracks: List<Track> = emptyList(),
     val mostPlayedTracks: List<Track> = emptyList(),
     val trackPlayCounts: Map<String, Int> = emptyMap(),
+    val resumeTrack: Track? = null,
+    val resumePositionMs: Long = 0L,
+    val fallbackHomeTrack: Track? = null,
     val playlists: List<PlaylistSummary> = emptyList(),
     val visibleFolders: List<AudioFolder> = emptyList(),
     val allFolders: List<AudioFolder> = emptyList(),
@@ -66,8 +76,11 @@ data class LibraryUiState(
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
     val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
-    val selectedTab: LibraryTab = LibraryTab.TRACKS,
-    val isSettingsFoldersOpen: Boolean = false,
+    val selectedTab: LibraryTab = LibraryTab.HOME,
+    val homeSubScreen: HomeSubScreen = HomeSubScreen.OVERVIEW,
+    val musicSourceMode: MusicSourceMode = MusicSourceMode.PHONE,
+    val musicSubSection: MusicSubSection = MusicSubSection.ALL,
+    val combinedSearchQuery: String = "",
     val openedFolderPath: String? = null,
     val openedFolderName: String? = null,
     val openedFolderTracks: List<Track> = emptyList(),
@@ -92,8 +105,10 @@ private data class ScanState(
 )
 
 private data class LibraryControlsState(
-    val selectedTab: LibraryTab = LibraryTab.TRACKS,
-    val isSettingsFoldersOpen: Boolean = false,
+    val selectedTab: LibraryTab = LibraryTab.HOME,
+    val homeSubScreen: HomeSubScreen = HomeSubScreen.OVERVIEW,
+    val musicSubSection: MusicSubSection = MusicSubSection.ALL,
+    val combinedSearchQuery: String = "",
     val openedFolderPath: String? = null,
     val openedPlaylistId: String? = null,
     val isSearchActive: Boolean = false,
@@ -108,6 +123,7 @@ private data class CachedLibraryData(
     val scanErrorMessage: String? = null,
     val totalTracksOnDevice: Int = 0,
     val visibleTracks: List<Track> = emptyList(),
+    val combinedTracks: List<Track> = emptyList(),
     val favoriteTracks: List<Track> = emptyList(),
     val favoriteOnlineTracks: List<OnlineTrack> = emptyList(),
     val favoriteOnlineTrackIds: Set<Long> = emptySet(),
@@ -115,6 +131,9 @@ private data class CachedLibraryData(
     val recentlyPlayedTracks: List<Track> = emptyList(),
     val mostPlayedTracks: List<Track> = emptyList(),
     val trackPlayCounts: Map<String, Int> = emptyMap(),
+    val resumeTrack: Track? = null,
+    val resumePositionMs: Long = 0L,
+    val fallbackHomeTrack: Track? = null,
     val playlists: List<PlaylistSummary> = emptyList(),
     val visibleFolders: List<AudioFolder> = emptyList(),
     val allFolders: List<AudioFolder> = emptyList(),
@@ -125,7 +144,8 @@ private data class CachedLibraryData(
     val showShortTracks: Boolean = false,
     val amoledMode: Boolean = false,
     val dynamicColorsEnabled: Boolean = true,
-    val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED
+    val sortOption: TrackSortOption = TrackSortOption.DATE_ADDED,
+    val musicSourceMode: MusicSourceMode = MusicSourceMode.PHONE
 )
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
@@ -181,8 +201,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val sortedVisibleTracks = sortTracks(filteredTracks, prefs.sortOption, collator)
         val visibleFolders = buildSortedFolders(filteredTracks)
 
-        // Сопоставляем сохранённые онлайн-избранные с локальными файлами, чтобы при наличии
-        // скачанной копии играть её офлайн без дублей.
         val localByFileName = HashMap<String, Track>(sortedVisibleTracks.size)
         val localByMatchKey = HashMap<String, Track>(sortedVisibleTracks.size)
         sortedVisibleTracks.forEach { track ->
@@ -198,10 +216,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
         val effectiveFavoriteKeys = prefs.favoriteTrackKeys.toMutableSet()
         val combinedFavorites = ArrayList<Track>()
-        val addedStableKeys = HashSet<String>()
+        val addedFavoriteStableKeys = HashSet<String>()
+        val nonLocalOnlineTracks = ArrayList<Track>()
 
         sortedVisibleTracks.forEach { track ->
-            if (track.stableKey in prefs.favoriteTrackKeys && addedStableKeys.add(track.stableKey)) {
+            if (track.stableKey in prefs.favoriteTrackKeys && addedFavoriteStableKeys.add(track.stableKey)) {
                 combinedFavorites.add(track)
             }
         }
@@ -214,19 +233,26 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
             if (localMatch != null) {
                 effectiveFavoriteKeys.add(localMatch.stableKey)
-                if (addedStableKeys.add(localMatch.stableKey)) {
+                if (addedFavoriteStableKeys.add(localMatch.stableKey)) {
                     combinedFavorites.add(localMatch)
                 }
             } else {
                 val asTrack = onlineTrack.toFavoriteTrack()
                 effectiveFavoriteKeys.add(asTrack.stableKey)
-                if (addedStableKeys.add(asTrack.stableKey)) {
+                nonLocalOnlineTracks.add(asTrack)
+                if (addedFavoriteStableKeys.add(asTrack.stableKey)) {
                     combinedFavorites.add(asTrack)
                 }
             }
         }
 
         val favoriteTracks = sortTracks(combinedFavorites, prefs.sortOption, collator)
+        val combinedTracks = if (nonLocalOnlineTracks.isEmpty()) {
+            sortedVisibleTracks
+        } else {
+            sortTracks(sortedVisibleTracks + nonLocalOnlineTracks, prefs.sortOption, collator)
+        }
+
         val favoriteOnlineTrackIds = prefs.favoriteOnlineTracks.mapTo(HashSet()) { it.id }
         val favoriteMatchKeys = HashSet<String>(favoriteTracks.size)
         favoriteTracks.forEach { track ->
@@ -256,6 +282,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             .map { it.first }
             .toList()
 
+        val snapshotKey = prefs.playbackSnapshot.lastTrackKey
+        val resumeTrack = snapshotKey?.let { key -> tracksByKey[key] }
+        val resumePositionMs = if (resumeTrack != null) {
+            prefs.playbackSnapshot.lastPositionMs
+        } else {
+            0L
+        }
+        val fallbackHomeTrack = recentlyPlayedTracks.firstOrNull()
+            ?: sortedVisibleTracks.firstOrNull()
+            ?: favoriteTracks.firstOrNull()
+
         CachedLibraryData(
             hasAudioPermission = scan.hasAudioPermission,
             isScanning = scan.isScanning,
@@ -264,6 +301,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             scanErrorMessage = scan.scanErrorMessage,
             totalTracksOnDevice = activeTracks.size,
             visibleTracks = sortedVisibleTracks,
+            combinedTracks = combinedTracks,
             favoriteTracks = favoriteTracks,
             favoriteOnlineTracks = prefs.favoriteOnlineTracks,
             favoriteOnlineTrackIds = favoriteOnlineTrackIds,
@@ -271,6 +309,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             recentlyPlayedTracks = recentlyPlayedTracks,
             mostPlayedTracks = mostPlayedTracks,
             trackPlayCounts = prefs.trackPlayCounts,
+            resumeTrack = resumeTrack,
+            resumePositionMs = resumePositionMs,
+            fallbackHomeTrack = fallbackHomeTrack,
             playlists = playlistSummaries,
             visibleFolders = visibleFolders,
             allFolders = allFolders,
@@ -281,7 +322,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             showShortTracks = prefs.showShortTracks,
             amoledMode = prefs.amoledMode,
             dynamicColorsEnabled = prefs.dynamicColorsEnabled,
-            sortOption = prefs.sortOption
+            sortOption = prefs.sortOption,
+            musicSourceMode = prefs.musicSourceMode
         )
     }.flowOn(Dispatchers.Default)
 
@@ -325,8 +367,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val query = controls.searchQuery.trim()
+        val searchPool = if (cached.musicSourceMode == MusicSourceMode.BOTH) {
+            cached.combinedTracks
+        } else {
+            cached.visibleTracks
+        }
         val searchResults = if (controls.isSearchActive && query.isNotEmpty()) {
-            cached.visibleTracks.filter { track ->
+            searchPool.filter { track ->
                 track.title.contains(query, ignoreCase = true) ||
                     track.artist.contains(query, ignoreCase = true) ||
                     track.album.contains(query, ignoreCase = true) ||
@@ -344,6 +391,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             scanErrorMessage = cached.scanErrorMessage,
             totalTracksOnDevice = cached.totalTracksOnDevice,
             visibleTracks = cached.visibleTracks,
+            combinedTracks = cached.combinedTracks,
             favoriteTracks = cached.favoriteTracks,
             favoriteOnlineTracks = cached.favoriteOnlineTracks,
             favoriteOnlineTrackIds = cached.favoriteOnlineTrackIds,
@@ -351,6 +399,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             recentlyPlayedTracks = cached.recentlyPlayedTracks,
             mostPlayedTracks = cached.mostPlayedTracks,
             trackPlayCounts = cached.trackPlayCounts,
+            resumeTrack = cached.resumeTrack,
+            resumePositionMs = cached.resumePositionMs,
+            fallbackHomeTrack = cached.fallbackHomeTrack,
             playlists = cached.playlists,
             visibleFolders = cached.visibleFolders,
             allFolders = cached.allFolders,
@@ -363,7 +414,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             dynamicColorsEnabled = cached.dynamicColorsEnabled,
             sortOption = cached.sortOption,
             selectedTab = controls.selectedTab,
-            isSettingsFoldersOpen = controls.isSettingsFoldersOpen || validOpenedFolder != null,
+            homeSubScreen = controls.homeSubScreen,
+            musicSourceMode = cached.musicSourceMode,
+            musicSubSection = controls.musicSubSection,
+            combinedSearchQuery = controls.combinedSearchQuery,
             openedFolderPath = validOpenedFolder,
             openedFolderName = openedFolderName,
             openedFolderTracks = openedFolderTracks,
@@ -505,34 +559,104 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTab(tab: LibraryTab) {
         _controlsState.update { current ->
-            val keepSettingsNav = tab == LibraryTab.SETTINGS && current.selectedTab != LibraryTab.SETTINGS
-            val keepPlaylist = tab == LibraryTab.PLAYLISTS && current.selectedTab != LibraryTab.PLAYLISTS
+            val reselected = current.selectedTab == tab
             current.copy(
                 selectedTab = tab,
-                isSettingsFoldersOpen = if (keepSettingsNav) current.isSettingsFoldersOpen else false,
-                openedFolderPath = if (keepSettingsNav) current.openedFolderPath else null,
-                openedPlaylistId = if (keepPlaylist) current.openedPlaylistId else null,
+                homeSubScreen = if (tab == LibraryTab.HOME && reselected) {
+                    HomeSubScreen.OVERVIEW
+                } else {
+                    current.homeSubScreen
+                },
+                openedFolderPath = if (tab == LibraryTab.MUSIC && !reselected) {
+                    current.openedFolderPath
+                } else {
+                    null
+                },
+                openedPlaylistId = if (tab == LibraryTab.MUSIC && !reselected) {
+                    current.openedPlaylistId
+                } else {
+                    null
+                },
+                musicSubSection = if (tab == LibraryTab.MUSIC && reselected) {
+                    MusicSubSection.ALL
+                } else {
+                    current.musicSubSection
+                },
                 isSearchActive = false,
                 searchQuery = ""
             )
         }
     }
 
-    fun openSettingsFolders() {
+    fun selectMusicSource(mode: MusicSourceMode) {
+        viewModelScope.launch {
+            preferences.setMusicSourceMode(mode)
+        }
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.SETTINGS,
-                isSettingsFoldersOpen = true,
-                openedFolderPath = null
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = MusicSubSection.ALL,
+                openedFolderPath = null,
+                openedPlaylistId = null,
+                isSearchActive = false,
+                searchQuery = ""
             )
         }
     }
 
-    fun closeSettingsFolders() {
+    fun selectMusicSubSection(section: MusicSubSection) {
         _controlsState.update {
             it.copy(
-                isSettingsFoldersOpen = false,
-                openedFolderPath = null
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = section,
+                openedFolderPath = null,
+                openedPlaylistId = null,
+                isSearchActive = false,
+                searchQuery = ""
+            )
+        }
+    }
+
+    fun onCombinedSearchQueryChange(query: String) {
+        val limited = if (query.length <= 120) query else query.take(120)
+        _controlsState.update { it.copy(combinedSearchQuery = limited) }
+    }
+
+    fun openHomeRecent() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.HOME,
+                homeSubScreen = HomeSubScreen.RECENT,
+                isSearchActive = false,
+                searchQuery = ""
+            )
+        }
+    }
+
+    fun openHomeMostPlayed() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.HOME,
+                homeSubScreen = HomeSubScreen.MOST_PLAYED,
+                isSearchActive = false,
+                searchQuery = ""
+            )
+        }
+    }
+
+    fun closeHomeSubScreen() {
+        _controlsState.update { it.copy(homeSubScreen = HomeSubScreen.OVERVIEW) }
+    }
+
+    fun openMusicFolders() {
+        _controlsState.update {
+            it.copy(
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = MusicSubSection.FOLDERS,
+                openedFolderPath = null,
+                openedPlaylistId = null,
+                isSearchActive = false,
+                searchQuery = ""
             )
         }
     }
@@ -540,9 +664,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun openFolder(folderPath: String) {
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.SETTINGS,
-                isSettingsFoldersOpen = true,
-                openedFolderPath = folderPath
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = MusicSubSection.FOLDERS,
+                openedFolderPath = folderPath,
+                openedPlaylistId = null
             )
         }
     }
@@ -551,9 +676,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (folderPath.isBlank()) return
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.SETTINGS,
-                isSettingsFoldersOpen = true,
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = MusicSubSection.FOLDERS,
                 openedFolderPath = folderPath,
+                openedPlaylistId = null,
                 isSearchActive = false,
                 searchQuery = ""
             )
@@ -563,35 +689,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun closeFolder() {
         _controlsState.update {
             it.copy(
-                isSettingsFoldersOpen = true,
+                musicSubSection = MusicSubSection.FOLDERS,
                 openedFolderPath = null
             )
         }
     }
 
-    fun openFavoritesPlaylist() {
+    fun openFavoritesSection() {
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.PLAYLISTS,
-                openedPlaylistId = FAVORITES_PLAYLIST_ID
-            )
-        }
-    }
-
-    fun openRecentlyPlayedPlaylist() {
-        _controlsState.update {
-            it.copy(
-                selectedTab = LibraryTab.PLAYLISTS,
-                openedPlaylistId = RECENT_PLAYLIST_ID
-            )
-        }
-    }
-
-    fun openMostPlayedPlaylist() {
-        _controlsState.update {
-            it.copy(
-                selectedTab = LibraryTab.PLAYLISTS,
-                openedPlaylistId = MOST_PLAYED_PLAYLIST_ID
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = MusicSubSection.FAVORITES,
+                openedFolderPath = null,
+                openedPlaylistId = null,
+                isSearchActive = false,
+                searchQuery = ""
             )
         }
     }
@@ -599,7 +711,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun openPlaylist(playlistId: String) {
         _controlsState.update {
             it.copy(
-                selectedTab = LibraryTab.PLAYLISTS,
+                selectedTab = LibraryTab.MUSIC,
+                musicSubSection = MusicSubSection.PLAYLISTS,
+                openedFolderPath = null,
                 openedPlaylistId = playlistId
             )
         }
