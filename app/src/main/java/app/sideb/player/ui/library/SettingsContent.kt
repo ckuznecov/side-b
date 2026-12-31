@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,14 +45,13 @@ import app.sideb.player.data.AudioSettings
 import app.sideb.player.player.BuiltInEqPreset
 import app.sideb.player.player.EqualizerHardwareInfo
 import app.sideb.player.ui.components.SideBIcons
-import app.sideb.player.ui.nowplaying.PlaybackSpeedControlContent
 import app.sideb.player.ui.nowplaying.formatPlaybackSpeed
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import kotlin.math.abs
 
 @Composable
 fun SettingsContent(
-    visibleFoldersCount: Int,
     allFoldersCount: Int,
     whitelistConfigured: Boolean,
     selectedFoldersCount: Int,
@@ -70,12 +68,11 @@ fun SettingsContent(
     availableUpdateVersionName: String?,
     yandexImportProgressLabel: String?,
     listState: LazyListState,
-    onOpenFolders: () -> Unit,
     onOpenWhitelist: () -> Unit,
     onToggleShortTracks: (Boolean) -> Unit,
     onRescan: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onSetPlaybackSpeed: (Float) -> Unit,
+    onOpenPlaybackSpeed: () -> Unit,
     onSetSmoothFadeEnabled: (Boolean) -> Unit,
     onSetGaplessEnabled: (Boolean) -> Unit,
     onToggleAmoledMode: (Boolean) -> Unit,
@@ -87,19 +84,14 @@ fun SettingsContent(
 ) {
     val haptic = LocalHapticFeedback.current
 
-    val foldersSubtitle = if (visibleFoldersCount > 0) {
-        pluralStringResource(R.plurals.folders_count, visibleFoldersCount, visibleFoldersCount)
-    } else {
-        stringResource(R.string.settings_folders_empty)
-    }
-
     val whitelistSubtitle = if (whitelistConfigured) {
         stringResource(R.string.settings_whitelist_selected, selectedFoldersCount, allFoldersCount)
     } else {
         stringResource(R.string.settings_whitelist_all)
     }
 
-    val equalizerSubtitle = if (audioSettings.equalizerEnabled && equalizerHardwareInfo.isSupported) {
+    val eqActive = audioSettings.equalizerEnabled && equalizerHardwareInfo.isSupported
+    val equalizerSubtitle = if (eqActive) {
         val presetLabel = BuiltInEqPreset.entries
             .firstOrNull { it.id == audioSettings.equalizerPresetId }
             ?.let { stringResource(it.labelRes) }
@@ -112,6 +104,8 @@ fun SettingsContent(
     } else {
         stringResource(R.string.settings_eq_off)
     }
+
+    val speedModified = abs(audioSettings.playbackSpeed - 1.0f) >= 0.01f
 
     val historySubtitle = if (recentCount > 0) {
         val countLabel = pluralStringResource(R.plurals.tracks_count, recentCount, recentCount)
@@ -127,30 +121,50 @@ fun SettingsContent(
         stringResource(R.string.settings_clear_stats_empty)
     }
 
+    val hasUpdate = !availableUpdateVersionName.isNullOrBlank()
+    val updateSubtitle = when {
+        isCheckingUpdate -> stringResource(R.string.settings_update_checking)
+        hasUpdate -> stringResource(
+            R.string.settings_update_available,
+            availableUpdateVersionName.orEmpty()
+        )
+        else -> stringResource(R.string.settings_update_version, appVersionName)
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(key = "section_library") {
-            SettingsSection(title = stringResource(R.string.settings_section_library)) {
+            SettingsSection(title = stringResource(R.string.settings_section_library_short)) {
                 SettingsActionRow(
-                    icon = SideBIcons.FolderOpen,
-                    title = stringResource(R.string.settings_folders_title),
-                    subtitle = foldersSubtitle,
-                    accentIcon = true,
+                    icon = SideBIcons.PlaylistAdd,
+                    title = stringResource(R.string.music_import_title),
+                    subtitle = yandexImportProgressLabel
+                        ?: stringResource(R.string.music_import_settings_subtitle),
+                    accentIcon = yandexImportProgressLabel != null,
+                    subtitleAccent = yandexImportProgressLabel != null,
                     trailing = {
-                        Icon(
-                            imageVector = SideBIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = SideBColors.TextMuted,
-                            modifier = Modifier.size(21.dp)
-                        )
+                        if (yandexImportProgressLabel != null) {
+                            CircularProgressIndicator(
+                                color = SideBColors.Accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = SideBIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = SideBColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     },
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenFolders()
+                        onOpenYandexImport()
                     }
                 )
 
@@ -167,7 +181,7 @@ fun SettingsContent(
                             imageVector = SideBIcons.ChevronRight,
                             contentDescription = null,
                             tint = SideBColors.TextMuted,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     },
                     onClick = {
@@ -192,37 +206,6 @@ fun SettingsContent(
                 SettingsDivider()
 
                 SettingsActionRow(
-                    icon = SideBIcons.PlaylistAdd,
-                    title = stringResource(R.string.music_import_title),
-                    subtitle = yandexImportProgressLabel
-                        ?: stringResource(R.string.music_import_settings_subtitle),
-                    accentIcon = yandexImportProgressLabel != null,
-                    subtitleAccent = yandexImportProgressLabel != null,
-                    trailing = {
-                        if (yandexImportProgressLabel != null) {
-                            CircularProgressIndicator(
-                                color = SideBColors.Accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = SideBIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = SideBColors.TextMuted,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                    },
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenYandexImport()
-                    }
-                )
-
-                SettingsDivider()
-
-                SettingsActionRow(
                     icon = SideBIcons.Refresh,
                     title = stringResource(R.string.settings_rescan_title),
                     subtitle = if (isScanning) {
@@ -237,14 +220,14 @@ fun SettingsContent(
                             CircularProgressIndicator(
                                 color = SideBColors.Accent,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         } else {
                             Icon(
                                 imageVector = SideBIcons.ChevronRight,
                                 contentDescription = null,
                                 tint = SideBColors.TextMuted,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     },
@@ -258,7 +241,6 @@ fun SettingsContent(
 
         item(key = "section_audio") {
             SettingsSection(title = stringResource(R.string.settings_section_audio)) {
-                val eqActive = audioSettings.equalizerEnabled && equalizerHardwareInfo.isSupported
                 SettingsActionRow(
                     icon = SideBIcons.Equalizer,
                     title = stringResource(R.string.equalizer_title),
@@ -270,7 +252,7 @@ fun SettingsContent(
                             imageVector = SideBIcons.ChevronRight,
                             contentDescription = null,
                             tint = SideBColors.TextMuted,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     },
                     onClick = {
@@ -281,9 +263,32 @@ fun SettingsContent(
 
                 SettingsDivider()
 
-                PlaybackSpeedSettingsBlock(
-                    playbackSpeed = audioSettings.playbackSpeed,
-                    onSetPlaybackSpeed = onSetPlaybackSpeed
+                SettingsActionRow(
+                    icon = SideBIcons.Speed,
+                    title = stringResource(R.string.playback_speed_label),
+                    subtitle = stringResource(R.string.settings_playback_speed_subtitle),
+                    accentIcon = speedModified,
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SettingsMonoValueBadge(
+                                text = formatPlaybackSpeed(audioSettings.playbackSpeed),
+                                highlighted = speedModified
+                            )
+                            Icon(
+                                imageVector = SideBIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = SideBColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenPlaybackSpeed()
+                    }
                 )
 
                 SettingsDivider()
@@ -342,24 +347,35 @@ fun SettingsContent(
             }
         }
 
-        item(key = "section_history") {
-            SettingsSection(title = stringResource(R.string.settings_section_history)) {
+        item(key = "section_data_app") {
+            SettingsSection(title = stringResource(R.string.settings_section_data_app)) {
                 SettingsActionRow(
                     icon = SideBIcons.History,
                     title = stringResource(R.string.settings_clear_history_title),
                     subtitle = historySubtitle,
                     enabled = recentCount > 0,
                     trailing = {
-                        Icon(
-                            imageVector = SideBIcons.DeleteOutline,
-                            contentDescription = null,
-                            tint = if (recentCount > 0) {
-                                SideBColors.TextSecondary
-                            } else {
-                                SideBColors.TextMuted
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (recentCount > 0) {
+                                SettingsMonoValueBadge(
+                                    text = recentCount.toString(),
+                                    highlighted = false
+                                )
+                            }
+                            Icon(
+                                imageVector = SideBIcons.DeleteOutline,
+                                contentDescription = null,
+                                tint = if (recentCount > 0) {
+                                    SideBColors.TextSecondary
+                                } else {
+                                    SideBColors.TextMuted
+                                },
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     },
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -375,36 +391,36 @@ fun SettingsContent(
                     subtitle = statsSubtitle,
                     enabled = mostPlayedCount > 0,
                     trailing = {
-                        Icon(
-                            imageVector = SideBIcons.DeleteOutline,
-                            contentDescription = null,
-                            tint = if (mostPlayedCount > 0) {
-                                SideBColors.TextSecondary
-                            } else {
-                                SideBColors.TextMuted
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (mostPlayedCount > 0) {
+                                SettingsMonoValueBadge(
+                                    text = mostPlayedCount.toString(),
+                                    highlighted = false
+                                )
+                            }
+                            Icon(
+                                imageVector = SideBIcons.DeleteOutline,
+                                contentDescription = null,
+                                tint = if (mostPlayedCount > 0) {
+                                    SideBColors.TextSecondary
+                                } else {
+                                    SideBColors.TextMuted
+                                },
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     },
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onClearPlayStats()
                     }
                 )
-            }
-        }
 
-        item(key = "section_app_update") {
-            val hasUpdate = !availableUpdateVersionName.isNullOrBlank()
-            val updateSubtitle = when {
-                isCheckingUpdate -> stringResource(R.string.settings_update_checking)
-                hasUpdate -> stringResource(
-                    R.string.settings_update_available,
-                    availableUpdateVersionName.orEmpty()
-                )
-                else -> stringResource(R.string.settings_update_version, appVersionName)
-            }
-            SettingsSection(title = stringResource(R.string.settings_section_app)) {
+                SettingsDivider()
+
                 SettingsActionRow(
                     icon = SideBIcons.Download,
                     title = stringResource(R.string.settings_check_updates_title),
@@ -417,15 +433,28 @@ fun SettingsContent(
                             CircularProgressIndicator(
                                 color = SideBColors.Accent,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         } else {
-                            Icon(
-                                imageVector = SideBIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = SideBColors.TextMuted,
-                                modifier = Modifier.size(21.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SettingsMonoValueBadge(
+                                    text = if (hasUpdate) {
+                                        "v${availableUpdateVersionName.orEmpty()}"
+                                    } else {
+                                        "v$appVersionName"
+                                    },
+                                    highlighted = hasUpdate
+                                )
+                                Icon(
+                                    imageVector = SideBIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = SideBColors.TextMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     },
                     onClick = {
@@ -443,20 +472,20 @@ private fun SettingsSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = SideBColors.TextSecondary,
+            text = title.uppercase(),
+            style = SideBTextStyles.monoBadge,
+            color = SideBColors.TextMuted,
             modifier = Modifier.padding(horizontal = 6.dp)
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(cardShape)
                 .background(SideBColors.SurfaceCard)
-                .border(1.dp, SideBColors.Outline, RoundedCornerShape(20.dp)),
+                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.5f), cardShape),
             content = content
         )
     }
@@ -465,9 +494,31 @@ private fun SettingsSection(
 @Composable
 private fun SettingsDivider() {
     HorizontalDivider(
-        color = SideBColors.Outline,
+        thickness = 0.5.dp,
+        color = SideBColors.Outline.copy(alpha = 0.55f),
         modifier = Modifier.padding(horizontal = 14.dp)
     )
+}
+
+@Composable
+private fun SettingsMonoValueBadge(
+    text: String,
+    highlighted: Boolean
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (highlighted) SideBColors.AccentDim else SideBColors.SurfaceElevated)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            style = SideBTextStyles.monoTime,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (highlighted) SideBColors.Accent else SideBColors.TextSecondary,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -484,16 +535,16 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 60.dp)
             .clickable(enabled = enabled, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.55f)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .alpha(if (enabled) 1f else 0.5f)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (accentIcon) SideBColors.AccentDim else SideBColors.SurfaceElevated),
             contentAlignment = Alignment.Center
         ) {
@@ -501,7 +552,7 @@ private fun SettingsActionRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (accentIcon) SideBColors.Accent else SideBColors.TextSecondary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
 
@@ -541,15 +592,15 @@ private fun SettingsSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 60.dp)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (checked) SideBColors.AccentDim else SideBColors.SurfaceElevated),
             contentAlignment = Alignment.Center
         ) {
@@ -557,7 +608,7 @@ private fun SettingsSwitchRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (checked) SideBColors.Accent else SideBColors.TextSecondary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
 
@@ -592,98 +643,9 @@ private fun SettingsSwitchRow(
                 checkedThumbColor = SideBColors.OnAccent,
                 checkedTrackColor = SideBColors.Accent,
                 uncheckedThumbColor = SideBColors.TextSecondary,
-                uncheckedTrackColor = SideBColors.SurfaceElevated,
+                uncheckedTrackColor = SideBColors.SurfaceRecessed,
                 uncheckedBorderColor = SideBColors.Outline
             )
-        )
-    }
-}
-
-@Composable
-private fun PlaybackSpeedSettingsBlock(
-    playbackSpeed: Float,
-    onSetPlaybackSpeed: (Float) -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val isNonDefault = abs(playbackSpeed - 1.0f) >= 0.01f
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isNonDefault) SideBColors.AccentDim else SideBColors.SurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = SideBIcons.Speed,
-                    contentDescription = null,
-                    tint = if (isNonDefault) SideBColors.Accent else SideBColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Text(
-                text = stringResource(R.string.playback_speed_label),
-                style = MaterialTheme.typography.titleMedium,
-                color = SideBColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (isNonDefault) {
-                    TextButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSetPlaybackSpeed(1.0f)
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_reset),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SideBColors.TextSecondary
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SideBColors.AccentDim)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = formatPlaybackSpeed(playbackSpeed),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SideBColors.Accent
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        PlaybackSpeedControlContent(
-            playbackSpeed = playbackSpeed,
-            unselectedChipContainerColor = SideBColors.Background,
-            onSetPlaybackSpeed = onSetPlaybackSpeed
         )
     }
 }

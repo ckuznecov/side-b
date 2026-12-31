@@ -233,6 +233,9 @@
     <string name="tab_settings">Настройки</string>
     <string name="settings_subtitle">Медиатека, звук и оформление</string>
     <string name="settings_section_library">Медиатека и папки</string>
+    <string name="settings_section_library_short">Медиатека</string>
+    <string name="settings_section_data_app">Данные и приложение</string>
+    <string name="settings_playback_speed_subtitle">Настроить темп от 0.5x до 2.0x</string>
     <string name="settings_section_audio">Звук и воспроизведение</string>
     <string name="settings_section_history">История и статистика</string>
     <string name="settings_folders_title">Папки</string>

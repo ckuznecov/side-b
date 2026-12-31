@@ -55,6 +55,7 @@ import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackDetailsInfo
 import app.sideb.player.ui.components.TrackDetailsSheet
 import app.sideb.player.ui.components.shareAudioTrack
+import app.sideb.player.ui.nowplaying.AudioSettingsSheet
 import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.theme.SideBColors
 import coil.ImageLoader
@@ -76,7 +77,6 @@ fun LibraryScreen(
     onOpenHomeMostPlayed: () -> Unit,
     onCloseHomeSubScreen: () -> Unit,
     onHomePrimaryPlay: () -> Unit,
-    onOpenMusicFolders: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onNavigateToFolder: (String) -> Unit,
     onCloseFolder: () -> Unit,
@@ -143,6 +143,7 @@ fun LibraryScreen(
     var showFolderSheet by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
     var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
+    var showSpeedSheet by rememberSaveable { mutableStateOf(false) }
     var actionMenuTrack by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
@@ -621,7 +622,6 @@ fun LibraryScreen(
                                         }
                                     }
                                     SettingsContent(
-                                        visibleFoldersCount = uiState.visibleFolders.size,
                                         allFoldersCount = uiState.allFolders.size,
                                         whitelistConfigured = uiState.whitelistConfigured,
                                         selectedFoldersCount = selectedFoldersCount,
@@ -638,12 +638,11 @@ fun LibraryScreen(
                                         availableUpdateVersionName = availableUpdateVersionName,
                                         yandexImportProgressLabel = yandexImportProgressLabel,
                                         listState = settingsListState,
-                                        onOpenFolders = onOpenMusicFolders,
                                         onOpenWhitelist = { showFolderSheet = true },
                                         onToggleShortTracks = onToggleShortTracks,
                                         onRescan = { onRescan(false) },
                                         onOpenEqualizer = { showEqualizerSheet = true },
-                                        onSetPlaybackSpeed = onSetPlaybackSpeed,
+                                        onOpenPlaybackSpeed = { showSpeedSheet = true },
                                         onSetSmoothFadeEnabled = onSetSmoothFadeEnabled,
                                         onSetGaplessEnabled = onSetGaplessEnabled,
                                         onToggleAmoledMode = onToggleAmoledMode,
@@ -936,6 +935,14 @@ fun LibraryScreen(
             onReset = onResetEqualizer,
             onOpenSystemEqualizer = onOpenSystemEqualizer,
             onDismiss = { showEqualizerSheet = false }
+        )
+    }
+
+    if (showSpeedSheet) {
+        AudioSettingsSheet(
+            audioSettings = playbackState.audioSettings,
+            onSetPlaybackSpeed = onSetPlaybackSpeed,
+            onDismiss = { showSpeedSheet = false }
         )
     }
 

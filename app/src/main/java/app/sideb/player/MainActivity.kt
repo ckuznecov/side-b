@@ -95,6 +95,7 @@ import app.sideb.player.ui.library.YandexImportViewModel
 import app.sideb.player.ui.nowplaying.EqualizerSheet
 import app.sideb.player.ui.nowplaying.NowPlayingScreen
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import app.sideb.player.ui.theme.SideBTheme
 import coil.imageLoader
 import kotlinx.coroutines.flow.collectLatest
@@ -309,7 +310,6 @@ private fun SideBApp(
                             }
                         }
                     },
-                    onOpenMusicFolders = libraryViewModel::openMusicFolders,
                     onOpenFolder = libraryViewModel::openFolder,
                     onNavigateToFolder = libraryViewModel::navigateToFolder,
                     onCloseFolder = libraryViewModel::closeFolder,
@@ -703,7 +703,7 @@ private fun PermissionOnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 24.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -713,21 +713,16 @@ private fun PermissionOnboardingScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(SideBColors.AccentDim)
-                        .border(
-                            1.dp,
-                            SideBColors.Accent.copy(alpha = 0.45f),
-                            RoundedCornerShape(12.dp)
-                        ),
+                        .background(SideBColors.Accent),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = SideBIcons.Album,
-                        contentDescription = null,
-                        tint = SideBColors.Accent,
-                        modifier = Modifier.size(22.dp)
+                    Text(
+                        text = "B",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black,
+                        color = SideBColors.OnAccent
                     )
                 }
 
@@ -735,11 +730,12 @@ private fun PermissionOnboardingScreen(
                     Text(
                         text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
                         color = SideBColors.TextPrimary
                     )
                     Text(
-                        text = stringResource(R.string.app_tagline),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = stringResource(R.string.app_tagline).uppercase(),
+                        style = SideBTextStyles.monoMicro,
                         color = SideBColors.TextSecondary
                     )
                 }
@@ -749,24 +745,34 @@ private fun PermissionOnboardingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(SideBColors.SurfaceCard)
-                        .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(20.dp))
-                        .padding(22.dp),
+                        .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SideBColors.AccentDim),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = SideBIcons.LibraryMusic,
-                            contentDescription = null,
-                            tint = SideBColors.Accent,
-                            modifier = Modifier.size(22.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SideBColors.AccentDim),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = SideBIcons.LibraryMusic,
+                                contentDescription = null,
+                                tint = SideBColors.Accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = "SETUP",
+                            style = SideBTextStyles.monoBadge,
+                            color = SideBColors.Accent
                         )
                     }
 
@@ -788,7 +794,7 @@ private fun PermissionOnboardingScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(SideBColors.SurfaceRecessed)
-                                .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(12.dp))
+                                .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -797,7 +803,7 @@ private fun PermissionOnboardingScreen(
                                 imageVector = SideBIcons.NotificationsActive,
                                 contentDescription = null,
                                 tint = SideBColors.Accent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = stringResource(R.string.onboarding_notifications_note),
@@ -815,8 +821,8 @@ private fun PermissionOnboardingScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SideBColors.Accent,
                         contentColor = SideBColors.OnAccent
@@ -834,9 +840,9 @@ private fun PermissionOnboardingScreen(
                         onClick = onOpenSettings,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(0.75.dp, SideBColors.Outline)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.75.dp, SideBColors.Outline.copy(alpha = 0.75f))
                     ) {
                         Icon(
                             imageVector = SideBIcons.Settings,
