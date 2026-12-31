@@ -22,6 +22,18 @@ private val Context.sideBDataStore: DataStore<Preferences> by preferencesDataSto
     name = "side_b_preferences"
 )
 
+enum class MusicSourceMode {
+    PHONE,
+    ONLINE,
+    BOTH;
+
+    companion object {
+        fun fromName(name: String?): MusicSourceMode {
+            return entries.firstOrNull { it.name == name } ?: PHONE
+        }
+    }
+}
+
 data class PlaybackSnapshot(
     val lastTrackKey: String? = null,
     val lastPositionMs: Long = 0L,
@@ -65,7 +77,8 @@ data class LibraryPreferences(
     val hitmosBaseUrl: String = PreferencesRepository.DEFAULT_HITMOS_BASE_URL,
     val lastUpdateCheckMs: Long = 0L,
     val skippedUpdateVersionCode: Long = 0L,
-    val onlineSearchHistory: List<String> = emptyList()
+    val onlineSearchHistory: List<String> = emptyList(),
+    val musicSourceMode: MusicSourceMode = MusicSourceMode.PHONE
 )
 
 class PreferencesRepository(context: Context) {
@@ -101,6 +114,7 @@ class PreferencesRepository(context: Context) {
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE_VERSION_CODE = longPreferencesKey("skipped_update_version_code")
         val ONLINE_SEARCH_HISTORY_JSON = stringPreferencesKey("online_search_history_json")
+        val MUSIC_SOURCE_MODE = stringPreferencesKey("music_source_mode")
     }
 
     val preferencesFlow: Flow<LibraryPreferences> = dataStore.data.map { prefs ->
@@ -138,7 +152,8 @@ class PreferencesRepository(context: Context) {
             hitmosBaseUrl = normalizeHitmosBaseUrl(prefs[Keys.HITMOS_BASE_URL]),
             lastUpdateCheckMs = (prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L).coerceAtLeast(0L),
             skippedUpdateVersionCode = (prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] ?: 0L).coerceAtLeast(0L),
-            onlineSearchHistory = decodeRecentTrackKeys(prefs[Keys.ONLINE_SEARCH_HISTORY_JSON])
+            onlineSearchHistory = decodeRecentTrackKeys(prefs[Keys.ONLINE_SEARCH_HISTORY_JSON]),
+            musicSourceMode = MusicSourceMode.fromName(prefs[Keys.MUSIC_SOURCE_MODE])
         )
     }
 
@@ -173,6 +188,12 @@ class PreferencesRepository(context: Context) {
     suspend fun setSkippedUpdateVersionCode(versionCode: Long) {
         dataStore.edit { prefs ->
             prefs[Keys.SKIPPED_UPDATE_VERSION_CODE] = versionCode.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun setMusicSourceMode(mode: MusicSourceMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.MUSIC_SOURCE_MODE] = mode.name
         }
     }
 

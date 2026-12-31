@@ -9,6 +9,8 @@
     <string name="action_continue">Продолжить</string>
     <string name="action_open_settings">Открыть настройки приложения</string>
 
+    <string name="tab_home">Главная</string>
+    <string name="tab_music">Музыка</string>
     <string name="tab_tracks">Треки</string>
     <string name="tab_folders">Папки</string>
     <string name="tab_favorites">Избранное</string>
@@ -19,6 +21,38 @@
     <string name="search_subtitle_empty">Название, исполнитель, альбом или папка</string>
     <string name="search_empty_prompt">Начни вводить название трека или имя исполнителя</string>
     <string name="search_no_results">По запросу «%1$s» ничего не найдено</string>
+
+    <string name="home_subtitle">Быстрый возврат к музыке</string>
+    <string name="home_continue_label">ПРОДОЛЖИТЬ</string>
+    <string name="home_now_playing_label">СЕЙЧАС ИГРАЕТ</string>
+    <string name="home_paused_label">НА ПАУЗЕ</string>
+    <string name="home_ready_label">ГОТОВО К ЗАПУСКУ</string>
+    <string name="home_continue_button">Продолжить</string>
+    <string name="home_pause_button">Пауза</string>
+    <string name="home_play_button">Включить</string>
+    <string name="home_empty_title">Музыка ещё не включалась</string>
+    <string name="home_empty_subtitle">Выбери трек во вкладке «Музыка», и здесь появится быстрый возврат к прослушиванию.</string>
+    <string name="home_action_open_music">Открыть музыку</string>
+    <string name="home_section_recent">Недавние</string>
+    <string name="home_section_most_played">Частые</string>
+    <string name="home_show_all">Все</string>
+
+    <string name="source_phone">Телефон</string>
+    <string name="source_online">В сети</string>
+    <string name="source_both">Вместе</string>
+    <string name="music_subtitle_phone">Локальная медиатека</string>
+    <string name="music_subtitle_online">Поиск и загрузка MP3</string>
+    <string name="music_subtitle_both">Телефон и онлайн вместе</string>
+    <string name="music_section_all">Треки</string>
+    <string name="music_section_favorites">Избранное</string>
+    <string name="music_section_playlists">Плейлисты</string>
+    <string name="music_section_folders">Папки</string>
+    <string name="music_both_search_hint">Поиск по телефону и в сети…</string>
+    <string name="music_both_local_header">На телефоне</string>
+    <string name="music_both_online_header">В сети</string>
+    <string name="music_both_online_prompt">Нажми «Найти», чтобы поискать «%1$s» в сети</string>
+    <string name="music_both_empty_title">Пока нет треков</string>
+    <string name="music_both_empty_subtitle">Добавь аудиофайлы на устройство или найди треки в источнике «В сети».</string>
 
     <string name="online_title">Поиск в сети</string>
     <string name="online_subtitle">Поиск и загрузка MP3</string>
