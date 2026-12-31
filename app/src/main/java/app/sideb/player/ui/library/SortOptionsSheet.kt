@@ -50,7 +50,7 @@ fun SortOptionsSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -65,28 +65,35 @@ fun SortOptionsSheet(
                 color = SideBColors.TextPrimary
             )
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
             Spacer(modifier = Modifier.height(12.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TrackSortOption.entries.forEach { option ->
                     val isSelected = option == currentOption
+                    val rowShape = RoundedCornerShape(12.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isSelected) SideBColors.SurfaceElevated else SideBColors.Background)
+                            .heightIn(min = 52.dp)
+                            .clip(rowShape)
+                            .background(
+                                if (isSelected) SideBColors.SurfaceElevated else SideBColors.SurfaceRecessed
+                            )
                             .border(
-                                1.dp,
-                                if (isSelected) SideBColors.Accent.copy(alpha = 0.5f) else SideBColors.Outline,
-                                RoundedCornerShape(16.dp)
+                                0.75.dp,
+                                if (isSelected) {
+                                    SideBColors.Accent.copy(alpha = 0.5f)
+                                } else {
+                                    SideBColors.Outline.copy(alpha = 0.45f)
+                                },
+                                rowShape
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(option)
                             }
-                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -101,7 +108,7 @@ fun SortOptionsSheet(
                                 imageVector = SideBIcons.Check,
                                 contentDescription = null,
                                 tint = SideBColors.Accent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }

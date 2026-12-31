@@ -35,6 +35,7 @@ import app.sideb.player.R
 import app.sideb.player.data.formatFileSize
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 
 @Composable
 fun UpdateDialog(
@@ -56,7 +57,7 @@ fun UpdateDialog(
             dismissOnClickOutside = !isDownloading
         ),
         containerColor = SideBColors.SurfaceCard,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -65,7 +66,7 @@ fun UpdateDialog(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(SideBColors.AccentDim),
                     contentAlignment = Alignment.Center
                 ) {
@@ -77,7 +78,7 @@ fun UpdateDialog(
                         },
                         contentDescription = null,
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -93,6 +94,7 @@ fun UpdateDialog(
                         style = MaterialTheme.typography.headlineSmall,
                         color = SideBColors.TextPrimary
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     val versionMeta = buildString {
                         append(
                             stringResource(
@@ -108,7 +110,7 @@ fun UpdateDialog(
                     }
                     Text(
                         text = versionMeta,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = SideBTextStyles.monoTime,
                         color = SideBColors.TextSecondary
                     )
                 }
@@ -123,17 +125,16 @@ fun UpdateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 220.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(SideBColors.Background)
-                                    .border(1.dp, SideBColors.Outline, RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SideBColors.SurfaceRecessed)
+                                    .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                                     .verticalScroll(rememberScrollState())
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = stringResource(R.string.update_dialog_whats_new),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = stringResource(R.string.update_dialog_whats_new).uppercase(),
+                                    style = SideBTextStyles.monoBadge,
                                     color = SideBColors.Accent
                                 )
                                 Text(
@@ -157,28 +158,28 @@ fun UpdateDialog(
                             LinearProgressIndicator(
                                 progress = { progress.coerceIn(0f, 1f) },
                                 color = SideBColors.Accent,
-                                trackColor = SideBColors.Outline,
+                                trackColor = SideBColors.Outline.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(99.dp))
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
                             )
                             Text(
                                 text = stringResource(
                                     R.string.online_downloading_label,
                                     "${(progress * 100f).toInt()}%"
                                 ),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = SideBTextStyles.monoTime,
                                 color = SideBColors.Accent
                             )
                         } else {
                             LinearProgressIndicator(
                                 color = SideBColors.Accent,
-                                trackColor = SideBColors.Outline,
+                                trackColor = SideBColors.Outline.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(99.dp))
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
                             )
                             Text(
                                 text = stringResource(R.string.update_dialog_preparing),
@@ -272,7 +273,7 @@ fun UpdateDialog(
                 AppUpdateDialogStage.ERROR -> {
                     Button(
                         onClick = onStartDownload,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SideBColors.Accent,
                             contentColor = SideBColors.OnAccent
@@ -294,7 +295,7 @@ fun UpdateDialog(
                 AppUpdateDialogStage.NEEDS_INSTALL_PERMISSION -> {
                     Button(
                         onClick = onOpenInstallPermission,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SideBColors.Accent,
                             contentColor = SideBColors.OnAccent
@@ -310,7 +311,7 @@ fun UpdateDialog(
                 AppUpdateDialogStage.READY_TO_INSTALL -> {
                     Button(
                         onClick = onInstallNow,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SideBColors.Accent,
                             contentColor = SideBColors.OnAccent

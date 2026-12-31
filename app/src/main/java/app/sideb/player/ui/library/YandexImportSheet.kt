@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,6 +56,7 @@ import app.sideb.player.R
 import app.sideb.player.data.ImportedTrackEntry
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +81,7 @@ fun YandexImportSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -98,8 +98,8 @@ fun YandexImportSheet(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(SideBColors.AccentDim),
                     contentAlignment = Alignment.Center
                 ) {
@@ -107,7 +107,7 @@ fun YandexImportSheet(
                         imageVector = SideBIcons.PlaylistAdd,
                         contentDescription = null,
                         tint = SideBColors.Accent,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -127,7 +127,7 @@ fun YandexImportSheet(
                 }
             }
 
-            HorizontalDivider(color = SideBColors.Outline.copy(alpha = 0.7f))
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
 
             when (state.stage) {
                 YandexImportStage.IDLE,
@@ -168,7 +168,7 @@ fun YandexImportSheet(
                         CircularProgressIndicator(
                             color = SideBColors.Accent,
                             strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                         Text(
                             text = stringResource(R.string.yandex_import_loading_playlist),
@@ -182,9 +182,9 @@ fun YandexImportSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(SideBColors.Background)
-                            .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SideBColors.SurfaceRecessed)
+                            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -205,7 +205,7 @@ fun YandexImportSheet(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "${state.processedCount} / ${state.totalTracks}",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = SideBTextStyles.monoTime,
                                 fontWeight = FontWeight.SemiBold,
                                 color = SideBColors.Accent
                             )
@@ -214,11 +214,11 @@ fun YandexImportSheet(
                         LinearProgressIndicator(
                             progress = { state.progressFraction },
                             color = SideBColors.Accent,
-                            trackColor = SideBColors.Outline,
+                            trackColor = SideBColors.Outline.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
                         )
 
                         if (state.currentTrackLabel.isNotBlank()) {
@@ -255,9 +255,9 @@ fun YandexImportSheet(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, SideBColors.ErrorOutline)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.75.dp, SideBColors.ErrorOutline)
                         ) {
                             Text(
                                 text = stringResource(R.string.yandex_import_action_stop),
@@ -270,8 +270,8 @@ fun YandexImportSheet(
                             onClick = onDismiss,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = CircleShape,
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SideBColors.SurfaceElevated,
                                 contentColor = SideBColors.TextPrimary
@@ -289,9 +289,9 @@ fun YandexImportSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(SideBColors.Background)
-                            .border(0.75.dp, SideBColors.Outline, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SideBColors.SurfaceRecessed)
+                            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -303,7 +303,7 @@ fun YandexImportSheet(
                                 imageVector = SideBIcons.Check,
                                 contentDescription = null,
                                 tint = SideBColors.Accent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = if (state.wasStoppedEarly) {
@@ -347,9 +347,13 @@ fun YandexImportSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(SideBColors.Background)
-                                        .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(SideBColors.SurfaceRecessed)
+                                        .border(
+                                            0.5.dp,
+                                            SideBColors.Outline.copy(alpha = 0.55f),
+                                            RoundedCornerShape(11.dp)
+                                        )
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onSearchNotFoundTrack(entry)
@@ -397,9 +401,9 @@ fun YandexImportSheet(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = CircleShape,
-                            border = BorderStroke(0.75.dp, SideBColors.Outline)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.75.dp, SideBColors.Outline.copy(alpha = 0.75f))
                         ) {
                             Text(
                                 text = stringResource(R.string.yandex_import_action_another),
@@ -414,8 +418,8 @@ fun YandexImportSheet(
                             },
                             modifier = Modifier
                                 .weight(1.25f)
-                                .height(48.dp),
-                            shape = CircleShape,
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SideBColors.Accent,
                                 contentColor = SideBColors.OnAccent
@@ -499,12 +503,12 @@ private fun ImportUrlInputSection(
             focusedTextColor = SideBColors.TextPrimary,
             unfocusedTextColor = SideBColors.TextPrimary,
             focusedBorderColor = SideBColors.Accent,
-            unfocusedBorderColor = SideBColors.Outline,
+            unfocusedBorderColor = SideBColors.Outline.copy(alpha = 0.65f),
             cursorColor = SideBColors.Accent,
-            focusedContainerColor = SideBColors.Background,
-            unfocusedContainerColor = SideBColors.Background
+            focusedContainerColor = SideBColors.SurfaceRecessed,
+            unfocusedContainerColor = SideBColors.SurfaceRecessed
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -529,8 +533,8 @@ private fun ImportUrlInputSection(
         enabled = value.trim().length >= 8,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp),
-        shape = CircleShape,
+            .height(48.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = SideBColors.Accent,
             contentColor = SideBColors.OnAccent,
@@ -554,11 +558,11 @@ private fun ImportSourceSwitcher(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
-            .background(SideBColors.Background)
-            .border(0.75.dp, SideBColors.Outline, CircleShape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SideBColors.SurfaceRecessed)
+            .border(0.75.dp, SideBColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         ImportSourceTab(
             label = stringResource(R.string.music_import_tab_yandex),
@@ -584,8 +588,8 @@ private fun ImportSourceTab(
 ) {
     Box(
         modifier = modifier
-            .height(38.dp)
-            .clip(CircleShape)
+            .height(36.dp)
+            .clip(RoundedCornerShape(9.dp))
             .background(if (selected) SideBColors.Accent else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
@@ -607,9 +611,9 @@ private fun ImportErrorBanner(message: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(SideBColors.ErrorContainer)
-            .border(0.75.dp, SideBColors.ErrorOutline, RoundedCornerShape(14.dp))
+            .border(0.75.dp, SideBColors.ErrorOutline, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(
@@ -658,24 +662,26 @@ private fun StatPill(
     accent: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val pillShape = RoundedCornerShape(10.dp)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(pillShape)
             .background(if (accent) SideBColors.AccentDim else SideBColors.SurfaceCard)
             .border(
                 0.75.dp,
-                if (accent) SideBColors.Accent.copy(alpha = 0.4f) else SideBColors.Outline.copy(alpha = 0.7f),
-                RoundedCornerShape(12.dp)
+                if (accent) SideBColors.Accent.copy(alpha = 0.4f) else SideBColors.Outline.copy(alpha = 0.5f),
+                pillShape
             )
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = SideBTextStyles.monoTime,
             fontWeight = FontWeight.Bold,
             color = if (accent) SideBColors.Accent else SideBColors.TextPrimary
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

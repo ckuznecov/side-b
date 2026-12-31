@@ -67,6 +67,7 @@ import app.sideb.player.ui.components.PlaylistArtMosaic
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.components.TrackArtworkImage
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 import coil.ImageLoader
 
 @Composable
@@ -90,7 +91,7 @@ fun PlaylistNameDialog(
         containerColor = SideBColors.SurfaceCard,
         titleContentColor = SideBColors.TextPrimary,
         textContentColor = SideBColors.TextSecondary,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         title = {
             Text(
                 text = title,
@@ -124,12 +125,12 @@ fun PlaylistNameDialog(
                     focusedTextColor = SideBColors.TextPrimary,
                     unfocusedTextColor = SideBColors.TextPrimary,
                     focusedBorderColor = SideBColors.Accent,
-                    unfocusedBorderColor = SideBColors.Outline,
+                    unfocusedBorderColor = SideBColors.Outline.copy(alpha = 0.7f),
                     cursorColor = SideBColors.Accent,
-                    focusedContainerColor = SideBColors.Background,
-                    unfocusedContainerColor = SideBColors.Background
+                    focusedContainerColor = SideBColors.SurfaceRecessed,
+                    unfocusedContainerColor = SideBColors.SurfaceRecessed
                 ),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
@@ -147,7 +148,7 @@ fun PlaylistNameDialog(
             Button(
                 onClick = { if (trimmed.isNotEmpty()) onConfirm(trimmed) },
                 enabled = trimmed.isNotEmpty(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SideBColors.Accent,
                     contentColor = SideBColors.OnAccent,
@@ -173,7 +174,7 @@ fun DeletePlaylistDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SideBColors.SurfaceCard,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         title = {
             Text(
                 text = stringResource(R.string.playlist_delete_title),
@@ -199,7 +200,7 @@ fun DeletePlaylistDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SideBColors.ErrorAction,
                     contentColor = Color.White
@@ -233,7 +234,7 @@ fun AddToPlaylistSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -257,32 +258,32 @@ fun AddToPlaylistSheet(
             )
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(SideBColors.AccentDim)
                     .border(
-                        1.dp,
-                        SideBColors.Accent.copy(alpha = 0.45f),
-                        RoundedCornerShape(16.dp)
+                        0.75.dp,
+                        SideBColors.Accent.copy(alpha = 0.4f),
+                        RoundedCornerShape(12.dp)
                     )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCreateNewPlaylist()
                     }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(SideBColors.Accent),
                     contentAlignment = Alignment.Center
                 ) {
@@ -290,7 +291,7 @@ fun AddToPlaylistSheet(
                         imageVector = SideBIcons.Add,
                         contentDescription = null,
                         tint = SideBColors.OnAccent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Text(
@@ -316,36 +317,37 @@ fun AddToPlaylistSheet(
                             summary.trackCount,
                             summary.trackCount
                         )
+                        val rowShape = RoundedCornerShape(12.dp)
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 60.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .heightIn(min = 58.dp)
+                                .clip(rowShape)
                                 .background(
-                                    if (isInPlaylist) SideBColors.SurfaceElevated else SideBColors.Background
+                                    if (isInPlaylist) SideBColors.SurfaceElevated else SideBColors.SurfaceRecessed
                                 )
                                 .border(
-                                    1.dp,
+                                    0.75.dp,
                                     if (isInPlaylist) {
                                         SideBColors.Accent.copy(alpha = 0.45f)
                                     } else {
-                                        SideBColors.Outline
+                                        SideBColors.Outline.copy(alpha = 0.45f)
                                     },
-                                    RoundedCornerShape(16.dp)
+                                    rowShape
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onTogglePlaylist(summary)
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             PlaylistArtMosaic(
                                 tracks = summary.tracks,
                                 imageLoader = imageLoader,
-                                modifier = Modifier.size(44.dp),
-                                cornerRadius = 11.dp
+                                modifier = Modifier.size(42.dp),
+                                cornerRadius = 9.dp
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -358,7 +360,7 @@ fun AddToPlaylistSheet(
                                 )
                                 Text(
                                     text = countLabel,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = SideBTextStyles.monoTime,
                                     color = SideBColors.TextSecondary
                                 )
                             }
@@ -402,7 +404,7 @@ fun PlaylistActionsSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
@@ -411,24 +413,32 @@ fun PlaylistActionsSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
         ) {
-            Text(
-                text = summary.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = SideBColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = countLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = SideBColors.TextSecondary
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SideBColors.SurfaceRecessed)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = summary.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SideBColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = countLabel,
+                    style = SideBTextStyles.monoTime,
+                    color = SideBColors.TextSecondary
+                )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = SideBColors.Outline)
-            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
+            Spacer(modifier = Modifier.height(6.dp))
 
             if (summary.tracks.isNotEmpty()) {
                 SheetActionRow(
@@ -508,14 +518,14 @@ fun AddTracksPickerSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 18.dp)
         ) {
             Text(
                 text = stringResource(R.string.playlist_add_tracks_title),
@@ -569,12 +579,12 @@ fun AddTracksPickerSheet(
                         focusedTextColor = SideBColors.TextPrimary,
                         unfocusedTextColor = SideBColors.TextPrimary,
                         focusedBorderColor = SideBColors.Accent,
-                        unfocusedBorderColor = SideBColors.Outline,
+                        unfocusedBorderColor = SideBColors.Outline.copy(alpha = 0.65f),
                         cursorColor = SideBColors.Accent,
-                        focusedContainerColor = SideBColors.Background,
-                        unfocusedContainerColor = SideBColors.Background
+                        focusedContainerColor = SideBColors.SurfaceRecessed,
+                        unfocusedContainerColor = SideBColors.SurfaceRecessed
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -585,25 +595,26 @@ fun AddTracksPickerSheet(
                         .fillMaxWidth()
                         .heightIn(max = 340.dp),
                     contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(filteredTracks, key = { it.id }) { track ->
                         val isSelected = track.stableKey in selectedKeys
+                        val rowShape = RoundedCornerShape(12.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(rowShape)
                                 .background(
-                                    if (isSelected) SideBColors.SurfaceElevated else SideBColors.Background
+                                    if (isSelected) SideBColors.SurfaceElevated else SideBColors.SurfaceRecessed
                                 )
                                 .border(
-                                    1.dp,
+                                    0.75.dp,
                                     if (isSelected) {
                                         SideBColors.Accent.copy(alpha = 0.45f)
                                     } else {
-                                        SideBColors.Outline
+                                        SideBColors.Outline.copy(alpha = 0.4f)
                                     },
-                                    RoundedCornerShape(14.dp)
+                                    rowShape
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -630,13 +641,28 @@ fun AddTracksPickerSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SideBColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = track.artist,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SideBColors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (track.durationMs > 0L) {
+                                        Text(
+                                            text = " · ",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = SideBColors.TextMuted
+                                        )
+                                        Text(
+                                            text = formatDuration(track.durationMs),
+                                            style = SideBTextStyles.monoTime,
+                                            color = SideBColors.TextMuted
+                                        )
+                                    }
+                                }
                             }
                             Checkbox(
                                 checked = isSelected,
@@ -665,8 +691,8 @@ fun AddTracksPickerSheet(
                     enabled = selectedKeys.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SideBColors.Accent,
                         contentColor = SideBColors.OnAccent,
@@ -695,18 +721,19 @@ fun PlaylistThumbnail(
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier
 ) {
+    val thumbShape = RoundedCornerShape(9.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(thumbShape)
             .background(SideBColors.SurfaceElevated)
-            .border(1.dp, SideBColors.Outline, RoundedCornerShape(12.dp)),
+            .border(0.5.dp, SideBColors.Outline.copy(alpha = 0.55f), thumbShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = SideBIcons.PlaylistPlay,
             contentDescription = null,
             tint = SideBColors.Accent,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
         )
         if (previewTrack != null) {
             TrackArtworkImage(
@@ -728,10 +755,10 @@ private fun SheetActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -739,7 +766,7 @@ private fun SheetActionRow(
             imageVector = icon,
             contentDescription = null,
             tint = if (tint == SideBColors.TextPrimary) SideBColors.TextSecondary else tint,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,

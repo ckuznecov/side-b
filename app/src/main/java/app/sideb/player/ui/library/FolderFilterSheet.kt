@@ -52,6 +52,7 @@ import app.sideb.player.R
 import app.sideb.player.data.AudioFolder
 import app.sideb.player.ui.components.SideBIcons
 import app.sideb.player.ui.theme.SideBColors
+import app.sideb.player.ui.theme.SideBTextStyles
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,14 +92,14 @@ fun FolderFilterSheet(
         sheetState = sheetState,
         containerColor = SideBColors.SurfaceCard,
         contentColor = SideBColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -111,7 +112,7 @@ fun FolderFilterSheet(
                         style = MaterialTheme.typography.headlineSmall,
                         color = SideBColors.TextPrimary
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     val tracksLabel = pluralStringResource(
                         R.plurals.tracks_count,
                         selectedTracksCount,
@@ -124,7 +125,7 @@ fun FolderFilterSheet(
                             folders.size,
                             tracksLabel
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = SideBTextStyles.monoTime,
                         color = SideBColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -141,7 +142,7 @@ fun FolderFilterSheet(
                                 existingPaths
                             }
                         },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 44.dp)
                     ) {
                         Text(
                             text = if (allSelected) {
@@ -158,7 +159,7 @@ fun FolderFilterSheet(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = SideBColors.Outline)
+            HorizontalDivider(thickness = 0.5.dp, color = SideBColors.Outline.copy(alpha = 0.65f))
             Spacer(modifier = Modifier.height(8.dp))
 
             LazyColumn(
@@ -216,9 +217,9 @@ fun FolderFilterSheet(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, SideBColors.Outline)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, SideBColors.Outline.copy(alpha = 0.75f))
                 ) {
                     Text(
                         text = stringResource(R.string.action_all_folders),
@@ -236,8 +237,8 @@ fun FolderFilterSheet(
                     enabled = canSave,
                     modifier = Modifier
                         .weight(1.35f)
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SideBColors.Accent,
                         contentColor = SideBColors.OnAccent,
@@ -262,29 +263,29 @@ private fun FolderSelectableRow(
     checked: Boolean,
     onToggle: () -> Unit
 ) {
-    val borderColor = if (checked) SideBColors.Accent.copy(alpha = 0.45f) else SideBColors.Outline
-    val containerColor = if (checked) SideBColors.SurfaceElevated else SideBColors.Background
-    val countLabel = pluralStringResource(
-        R.plurals.tracks_count,
-        folder.trackCount,
-        folder.trackCount
-    )
+    val rowShape = RoundedCornerShape(12.dp)
+    val borderColor = if (checked) {
+        SideBColors.Accent.copy(alpha = 0.45f)
+    } else {
+        SideBColors.Outline.copy(alpha = 0.45f)
+    }
+    val containerColor = if (checked) SideBColors.SurfaceElevated else SideBColors.SurfaceRecessed
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .heightIn(min = 60.dp)
+            .clip(rowShape)
             .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+            .border(0.75.dp, borderColor, rowShape)
             .clickable(onClick = onToggle)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (checked) SideBColors.AccentDim else SideBColors.SurfaceCard),
             contentAlignment = Alignment.Center
         ) {
@@ -292,7 +293,7 @@ private fun FolderSelectableRow(
                 imageVector = if (checked) SideBIcons.FolderOpen else SideBIcons.Folder,
                 contentDescription = null,
                 tint = if (checked) SideBColors.Accent else SideBColors.TextMuted,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
 
@@ -307,29 +308,32 @@ private fun FolderSelectableRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = folder.path,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = " · $countLabel",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SideBColors.TextMuted,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            Text(
+                text = folder.path,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SideBColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
         Spacer(modifier = Modifier.width(8.dp))
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (checked) SideBColors.AccentDim else SideBColors.SurfaceCard)
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = folder.trackCount.toString(),
+                style = SideBTextStyles.monoTime,
+                color = if (checked) SideBColors.Accent else SideBColors.TextSecondary,
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
 
         Checkbox(
             checked = checked,
